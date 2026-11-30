@@ -11,6 +11,21 @@ export interface SubmissionPayload {
   data: Record<string, any>;
 }
 
+function serializeCellValue(value: unknown): string {
+  if (value === undefined || value === null) return "";
+  if (Array.isArray(value)) {
+    if (value.length === 0) return "";
+    const allPrimitives = value.every(
+      (item) => typeof item === "string" || typeof item === "number" || typeof item === "boolean"
+    );
+    return allPrimitives ? value.join(", ") : JSON.stringify(value);
+  }
+  if (typeof value === "object") {
+    return JSON.stringify(value);
+  }
+  return String(value);
+}
+
 /**
  * Append submission to Google Sheets or Google Apps Script Web App
  */
@@ -23,21 +38,13 @@ export async function appendToGoogleSheet(
   // Flatten nested objects and arrays for tabular sheet rows
   const flattenedData: Record<string, string> = {
     "Registration ID": registrationId,
-    "Cohort": cohortId,
-    "Track": formType,
+    Cohort: cohortId,
+    Track: formType === "digital-startup" && data.selectedTrack ? String(data.selectedTrack) : formType,
     "Submission Date": submittedAt,
   };
 
   for (const [key, value] of Object.entries(data)) {
-    if (value === undefined || value === null) {
-      flattenedData[key] = "";
-    } else if (Array.isArray(value)) {
-      flattenedData[key] = JSON.stringify(value);
-    } else if (typeof value === "object") {
-      flattenedData[key] = JSON.stringify(value);
-    } else {
-      flattenedData[key] = String(value);
-    }
+    flattenedData[key] = serializeCellValue(value);
   }
 
   // 1. Check if Google Apps Script Web App URL is configured
@@ -59,11 +66,14 @@ export async function appendToGoogleSheet(
         }),
       });
 
-      return {
-        success: true,
-        method: "Google Apps Script Web App",
-        message: `Saved to sheet via Apps Script (HTTP ${response.status})`,
-      };
+      if (response.ok) {
+        return {
+          success: true,
+          method: "Google Apps Script Web App",
+          message: `Saved to sheet via Apps Script (HTTP ${response.status})`,
+        };
+      }
+      console.warn(`Apps Script returned HTTP ${response.status}, falling back to local backup.`);
     } catch (err: any) {
       console.warn("Apps Script submission error, falling back:", err?.message);
     }
@@ -88,20 +98,11 @@ export async function appendToGoogleSheet(
 
       const sheets = google.sheets({ version: "v4", auth });
 
-      // Build row array
-      const values = [
-        registrationId,
-        cohortId,
-        formType,
-        submittedAt,
-        ...Object.values(data).map((v) =>
-          typeof v === "object" ? JSON.stringify(v) : String(v ?? "")
-        ),
-      ];
+      const values = Object.values(flattenedData);
 
       await sheets.spreadsheets.values.append({
         spreadsheetId: sheetId,
-        range: `${sheetName}!A:Z`,
+        range: `${sheetName}!A:ZZ`,
         valueInputOption: "USER_ENTERED",
         requestBody: {
           values: [values],
@@ -115,7 +116,6 @@ export async function appendToGoogleSheet(
       };
     } catch (apiErr: any) {
       console.error("Google Sheets v4 API error:", apiErr);
-      // continue to local backup
     }
   }
 
@@ -127,13 +127,14 @@ export async function appendToGoogleSheet(
     }
 
     const logFile = path.join(dataDir, "submissions.jsonl");
-    const entry = JSON.stringify({
-      registrationId,
-      formType,
-      cohortId,
-      submittedAt,
-      record: flattenedData,
-    }) + "\n";
+    const entry =
+      JSON.stringify({
+        registrationId,
+        formType,
+        cohortId,
+        submittedAt,
+        record: flattenedData,
+      }) + "\n";
 
     fs.appendFileSync(logFile, entry, "utf8");
 

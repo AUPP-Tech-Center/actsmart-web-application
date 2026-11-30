@@ -30,13 +30,13 @@ export function SuccessScreen({
   };
 
   return (
-    <div className="w-full max-w-xl mx-auto py-8 text-center animate-fadeIn">
-      {/* 4-Block Brand Identity Motif (matching upskill reference, customized to ACTSmart colors) */}
+    <div className="w-full max-w-xl mx-auto py-8 text-center">
+      {/* 4-Block Brand Identity Motif (minimalist solid ACTSmart palette) */}
       <div className="flex gap-2 justify-center mb-6" aria-hidden="true">
-        <span className="w-4 h-4 rounded bg-brand-blue shadow-sm animate-pulse" />
-        <span className="w-4 h-4 rounded bg-[#1b6fae] shadow-sm" />
-        <span className="w-4 h-4 rounded bg-brand-green shadow-sm" />
-        <span className="w-4 h-4 rounded bg-brand-yellow shadow-sm" />
+        <span className="w-3.5 h-3.5 rounded-sm bg-brand-blue" />
+        <span className="w-3.5 h-3.5 rounded-sm bg-brand-sky" />
+        <span className="w-3.5 h-3.5 rounded-sm bg-brand-green" />
+        <span className="w-3.5 h-3.5 rounded-sm bg-brand-yellow" />
       </div>
 
       <Badge variant="green" className="mb-3 text-xs uppercase tracking-wider font-bold">
@@ -107,8 +107,8 @@ export function SuccessScreen({
           </div>
           <div>
             <span className="text-brand-muted block">Review Status</span>
-            <span className="inline-flex items-center gap-1 font-semibold text-amber-600">
-              <span className="w-2 h-2 rounded-full bg-amber-500 animate-ping" />
+            <span className="inline-flex items-center gap-1.5 font-semibold text-brand-blue">
+              <span className="w-2 h-2 rounded-full bg-brand-green" aria-hidden="true" />
               Under Screening Review
             </span>
           </div>

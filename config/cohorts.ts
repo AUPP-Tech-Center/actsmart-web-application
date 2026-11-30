@@ -21,6 +21,18 @@ export interface CohortTrack {
   }[];
 }
 
+export interface LandingTrackOption {
+  number: 1 | 2 | 3;
+  key: "student" | "digital-startup" | "non-digital-msme";
+  badge: string;
+  title: string;
+  subtitle: string;
+  question: string;
+  note?: string;
+  formLabel: string;
+  href: string;
+}
+
 export interface CohortConfig {
   cohortId: string;
   cohortNumber: number;
@@ -29,8 +41,47 @@ export interface CohortConfig {
   title: string;
   tagline: string;
   description: string;
+  studentMaxTeamSize: number;
+  digitalMaxTeamSize: number;
   tracks: Record<"student" | "digital-startup", CohortTrack>;
 }
+
+export const LANDING_TRACKS: LandingTrackOption[] = [
+  {
+    number: 1,
+    key: "student",
+    badge: "Track 1",
+    title: "Student Track",
+    subtitle: "Turn Your Idea into a Startup",
+    question:
+      "Are you a university student with a business idea but haven't started a business yet? Do you want to learn how to develop your idea into a startup?",
+    note: "Please note that this track is only eligible for university students.",
+    formLabel: "Start Student Form",
+    href: "/form/cohort-3/student",
+  },
+  {
+    number: 2,
+    key: "digital-startup",
+    badge: "Track 2",
+    title: "Digital Startup Track",
+    subtitle: "Take Your MVP to the Market",
+    question:
+      "Have you already developed a digital product or solution (MVP)? Are you ready to further develop and improve it, prepare it for real-world testing, get feedback from users, and eventually bring it to market?",
+    formLabel: "Start MVP / MSME Form",
+    href: "/form/cohort-3/digital-startup?track=digital-startup",
+  },
+  {
+    number: 3,
+    key: "non-digital-msme",
+    badge: "Track 3",
+    title: "Non-Digital-MSME Track",
+    subtitle: "Make Your Business Go Digital",
+    question:
+      "Are you already running a business and making sales? Do you want to use digital tools or technology to improve your business operations, reach more customers, or grow your business?",
+    formLabel: "Start MVP / MSME Form",
+    href: "/form/cohort-3/digital-startup?track=non-digital-msme",
+  },
+];
 
 export const CAMBODIA_PROVINCES = [
   "Phnom Penh",
@@ -58,7 +109,7 @@ export const CAMBODIA_PROVINCES = [
   "Svay Rieng",
   "Takeo",
   "Tboung Khmum",
-  "Outside Cambodia / Other"
+  "Outside Cambodia / Other",
 ];
 
 export const CAMBODIAN_UNIVERSITIES = [
@@ -79,21 +130,38 @@ export const CAMBODIAN_UNIVERSITIES = [
   "University of South-East Asia (USEA)",
   "University of Battambang (UBB)",
   "Svay Rieng University",
-  "Other"
+  "Other",
+];
+
+export const STUDENT_YEAR_OF_STUDY = [
+  "Year 1",
+  "Year 2",
+  "Year 3",
+  "Year 4",
+  "Other",
+];
+
+export const EXPECTED_GRADUATION_YEARS = [
+  "2025",
+  "2026",
+  "2027",
+  "2028",
+  "2029",
+  "2030+",
 ];
 
 export const STARTUP_INDUSTRIES = [
-  "Fintech & Financial Services",
-  "E-commerce & Digital Commerce",
-  "EdTech & Future of Learning",
-  "HealthTech & Digital Health",
-  "AgriTech & Food Innovation",
-  "Tourism, Hospitality & TravelTech",
-  "Logistics & Mobility",
-  "Creative & Media Technology",
-  "Sustainability, CleanTech & GreenTech",
-  "AI & Software Tools (SaaS)",
-  "Other"
+  "Fintech",
+  "E-commerce",
+  "EdTech",
+  "HealthTech",
+  "AgriTech",
+  "Tourism and hospitality",
+  "Logistics and mobility",
+  "Creative and media",
+  "Sustainability and CleanTech",
+  "AI and software tools",
+  "Other",
 ];
 
 export const DIGITAL_STARTUP_INDUSTRIES = [
@@ -111,34 +179,250 @@ export const DIGITAL_STARTUP_INDUSTRIES = [
   "Green and sustainable enterprises",
   "Health and safety",
   "Real estate",
-  "Other"
+  "Other",
 ];
 
 export const STARTUP_STAGES = [
   "Just an idea",
   "Researching or validating the problem",
   "Building a prototype or MVP",
-  "Launched, with early users or customers",
-  "Generating regular revenue"
+  "Already launched, with early users or customers",
 ];
 
 export const TEAM_ROLES = [
-  "Business (Strategy, Sales, Operations, Finance)",
-  "Creative (Design, Branding, Content, Marketing)",
-  "Tech (Software Engineering, Product, Data)",
-  "Industry Expert (Deep Sector Domain Knowledge)",
-  "Other"
+  "Business (strategy, sales, operations, finance)",
+  "Creative (design, branding, content, marketing)",
+  "Tech (software, product, data)",
+  "Industry expert (deep knowledge of a specific sector)",
+  "Other",
 ];
 
 export const HEAR_CHANNELS = [
-  "University or Lecturer",
-  "ATC Social Media (FB, IG, TikTok, LinkedIn)",
-  "Smart Axiata Network",
-  "CADT / Partner Network",
-  "Friend, Colleague or Classmate",
-  "Outreach or Information Session",
-  "Event / Workshop",
-  "Other"
+  "Facebook",
+  "Instagram",
+  "TikTok",
+  "LinkedIn",
+  "Telegram",
+  "ACTSmart / Smart Axiata website",
+  "University or educational institution",
+  "Friends, family or colleagues",
+  "Previous ACTSmart participants or alumni",
+  "Partner organizations or business networks",
+  "Events, workshops or networking sessions",
+  "Direct outreach from the ACTSmart team",
+  "Other",
+];
+
+export const DISABILITY_TYPES = [
+  "Visual",
+  "Hearing",
+  "Physical or mobility",
+  "Speech",
+  "Intellectual or learning",
+  "Psychosocial or mental health",
+  "Other",
+  "Prefer not to say",
+];
+
+// Digital Startup & MSME Track Constants (PDF pp. 15–29)
+export const STARTUP_DEVELOPMENT_STAGES = [
+  "Ideation",
+  "Prototype",
+  "MVP",
+  "Operation",
+  "Scaling",
+] as const;
+
+export type StartupDevelopmentStage = (typeof STARTUP_DEVELOPMENT_STAGES)[number];
+
+export interface StageColumnData {
+  stage: StartupDevelopmentStage;
+  displayLabel: string;
+  teams: string;
+  products: string;
+  markets: string;
+  investments: string;
+  revenueStreams: string;
+  revenue: string;
+}
+
+export const STARTUP_STAGE_MATRIX: StageColumnData[] = [
+  {
+    stage: "Ideation",
+    displayLabel: "Ideation",
+    teams: "Co-Founders",
+    products: "Concept, Slide Decks, Sketches",
+    markets: "Hypothetical",
+    investments: "Bootstrapping",
+    revenueStreams: "No",
+    revenue: "No",
+  },
+  {
+    stage: "Prototype",
+    displayLabel: "Prototype",
+    teams: "Co-Founders + Technical Partners",
+    products: "Proof of Concept (Internally-Testing Features)",
+    markets: "Validation (Target Customer Testing)",
+    investments: "Pre-Seed Funding",
+    revenueStreams: "No",
+    revenue: "No",
+  },
+  {
+    stage: "MVP",
+    displayLabel: "Minimum Viable Product (MVP)",
+    teams: "Co-Founders + More Technical Personnel",
+    products: "MVP",
+    markets: "Target Customer Testing",
+    investments: "Seed Funding",
+    revenueStreams: "Inconsistent",
+    revenue: "No",
+  },
+  {
+    stage: "Operation",
+    displayLabel: "Operation",
+    teams: "Organizational Forms",
+    products: "Full Product",
+    markets: "Go-to-Market (Users-Specific Segments)",
+    investments: "Series A/B",
+    revenueStreams: "Consistent",
+    revenue: "Yes (Negative / Breakeven)",
+  },
+  {
+    stage: "Scaling",
+    displayLabel: "Scaling",
+    teams: "Organizational Expansion + More Staff",
+    products: "Operational Feature Enhancement + More Features",
+    markets: "Market Expansion (General Customers)",
+    investments: "Series A/B/C",
+    revenueStreams: "Consistent Both Size & Streams",
+    revenue: "Yes",
+  },
+];
+
+export const BUSINESS_DURATION_OPTIONS = [
+  "Less than 6 months",
+  "Between 6 - 12 months",
+  "Between 12 months - 24 months",
+  "Between 2-3 years",
+  "Between 3-5 years",
+  "More than 5 years",
+];
+
+export const LEGAL_REGISTRATION_OPTIONS = [
+  "Registered (please enter registration type and year)",
+  "Registration in progress (paid fee and expect to get it soon)",
+  "Not registered yet",
+];
+
+export const FOUNDER_STRUCTURE_OPTIONS = [
+  "Sole founder",
+  "Two co-founders",
+  "Three co-founders",
+  "Four co-founders",
+];
+
+export const OPERATING_LOCATION_OPTIONS = [
+  "Phnom Penh",
+  "Other provinces in Cambodia",
+  "Multiple locations in Cambodia",
+  "International market",
+  "Local and international market",
+  "Not yet operating",
+  "Other",
+];
+
+export const TARGET_MARKET_OPTIONS = [
+  "Cambodia",
+  "Southeast Asia",
+  "International market",
+  "Other",
+];
+
+export const MEMBER_GENDER_OPTIONS = [
+  "Male",
+  "Female",
+  "Non-binary",
+  "Prefer not to share",
+];
+
+export const MEMBER_ROLE_STATUS_OPTIONS = [
+  "Co-founder/Founder",
+  "Team Member Only",
+];
+
+export const MEMBER_AVAILABILITY_OPTIONS = [
+  "Part-Time",
+  "Seasonally (no regular hour, base on project/need only)",
+  "Full-Time",
+];
+
+export const MEMBER_WEEKLY_HOURS_OPTIONS = [
+  "Less than 10 hours",
+  "10–20 hours",
+  "21–30 hours",
+  "31–40 hours",
+  "More than 40 hours",
+];
+
+export const MEMBER_PAID_OPTIONS = [
+  "No",
+  "Yes, the person gets paid monthly from the business.",
+];
+
+export const MEMBER_INVESTMENT_FORM_OPTIONS = [
+  "Personal financial investment",
+  "Time and skills",
+  "Equipment, assets or other resources",
+  "A combination of the above",
+  "None so far",
+];
+
+export const SOLUTION_TECHNOLOGIES = [
+  "Mobile application",
+  "Web application / Platform",
+  "Artificial Intelligence (AI)",
+  "E-commerce",
+  "Internet of Things (IoT)",
+  "Data Analytics",
+  "Software / SaaS",
+  "Automation",
+  "Other",
+];
+
+export const FIRST_SALE_OPTIONS = [
+  "Not yet. I haven't launched or tested my product/service with customers.",
+  "Not yet, but I have piloted or tested my product/service with potential customers.",
+  "Yes, I have made my first sale.",
+  "Yes, I have made multiple sales and started generating revenue.",
+];
+
+export const REVENUE_TIERS = [
+  "None yet",
+  "Under $1,000",
+  "$1,000 – $5,000",
+  "$5,000 – $20,000",
+  "Above $20,000",
+];
+
+export const OTHER_FUNDING_OPTIONS = [
+  "None",
+  "Grant",
+  "Loan",
+  "Angel or investor",
+  "Other",
+];
+
+export const DIGITAL_TRACK_CHOICES = [
+  {
+    value: "Digital Startup Track",
+    label: "Track 2: Digital Startup Track — Take Your MVP to the Market",
+    sublabel: "For ventures that have developed a digital product or solution (MVP) ready for testing and market launch.",
+  },
+  {
+    value: "Non-Digital-MSME Track",
+    label: "Track 3: Non-Digital-MSME Track — Make Your Business Go Digital",
+    sublabel: "For existing businesses making sales that want to adopt digital tools to improve operations and grow.",
+  },
 ];
 
 export const COHORT_3_CONFIG: CohortConfig = {
@@ -149,34 +433,40 @@ export const COHORT_3_CONFIG: CohortConfig = {
   title: "ACTSmart Incubation Program",
   tagline: "Empowering Next-Generation Innovators & Digital Startups in Cambodia",
   description:
-    "ACTSmart is an incubation program by AUPP Technology Center (ATC) co-organized with CADT and Smart Axiata, and proudly supported by the Ministry of Post and Telecommunications (MPTC) through the CBRD Fund.",
+    "The ACTSmart Incubation Program is a specialized initiative, endorsed by the Ministry of Post and Telecommunications (MPTC) with support from the CBRD Fund, designed to empower early-stage SMEs and startups with the resources, mentorship, and funding opportunities needed to scale.",
+  studentMaxTeamSize: 4,
+  digitalMaxTeamSize: 4,
   tracks: {
     student: {
       id: "student",
       slug: "student",
       name: "Student Startup Program",
-      subtitle: "For University Students with Groundbreaking Ideas",
-      tagline: "Turn your university project or innovative concept into a validated startup venture.",
+      subtitle: "Track 1 — Turn Your Idea into a Startup",
+      tagline:
+        "Are you a university student with a business idea who wants to learn how to develop your idea into a startup?",
       badge: "Student Track",
-      targetAudience: "Undergraduate and graduate university students in Cambodia (Individuals or Teams of 2–4).",
+      targetAudience:
+        "University students in Cambodia at least in 3rd year or above (Individuals or Teams of 2–4).",
       keyBenefits: [
         "Up to $8,000 seed funding opportunities",
         "Intensive hackathon & hands-on validation bootcamps",
         "1-on-1 mentorship from seasoned industry founders and tech leaders",
-        "Free coworking space & incubation facilities at AUPP Tech Center",
-        "Access to Smart Axiata & CADT digital innovation networks"
+        "Coworking space & incubation facilities at AUPP Technology Center",
+        "Access to Smart Axiata & CADT digital innovation networks",
       ],
       eligibility: [
-        "Currently enrolled university student in Cambodia (Year 1 to Year 4 or recent graduate).",
-        "Applying with an innovative idea solving a clear real-world problem.",
-        "Individual applicants or teams of 2 to 4 members (including Team Leader).",
-        "Committed to attend orientation, hackathon, and full incubation sessions."
+        "Participants must be university students at least in 3rd year or above.",
+        "In-person attendance is required for the full duration of the event.",
+        "Teams must have 2–4 members, with a mix of creative, technical, and business skills (individuals may also apply with an idea).",
+        "Digital or tech focus: the idea is built around a digital product or tech-enabled venture.",
       ],
       dates: [
         { label: "Application Opens", value: "Open Now" },
         { label: "Application Deadline", value: "10 January 2027" },
         { label: "Selection Announcement", value: "To be notified via Email & Telegram" },
-        { label: "Incubation Phase", value: "Structured 12-week incubation program" }
+        { label: "Orientation Session", value: "To be announced (AUPP Technology Center)" },
+        { label: "Hackathon Event", value: "To be announced (In-person)" },
+        { label: "Incubation Phase", value: "Structured 12-week incubation program" },
       ],
       contacts: [
         {
@@ -184,60 +474,64 @@ export const COHORT_3_CONFIG: CohortConfig = {
           role: "Startup Programs Coordinator, AUPP Technology Center",
           email: "r.lun@aupptechcenter.com",
           phone: "(+855) 77 325 214",
-          telegram: "@Raboulun"
+          telegram: "@Raboulun",
         },
         {
           name: "Ms. CHANN Chantha",
           role: "Entrepreneurship Support Officer, Smart Axiata",
           email: "chann.chantha@smart.com.kh",
-          phone: "+855 10 203 493"
-        }
-      ]
+          phone: "+855 10 203 493",
+        },
+      ],
     },
     "digital-startup": {
       id: "digital-startup",
       slug: "digital-startup",
-      name: "Digital Startup & MSME Incubation",
-      subtitle: "For Early-Stage Digital Startups & Tech MSMEs",
-      tagline: "Accelerate your product, scale market traction, and access investment readiness.",
-      badge: "Digital Startup Track",
-      targetAudience: "Founders with an MVP or active MSMEs integrating digital technology (Teams of 2–4).",
+      name: "Digital Startup & MSME Program",
+      subtitle: "Track 2 (Digital Startup) & Track 3 (Non-Digital-MSME)",
+      tagline:
+        "Take your MVP to the market or integrate digital technology to grow your existing MSME.",
+      badge: "MVP / MSME Track",
+      targetAudience:
+        "Early-stage digital startups with an MVP and active MSMEs adopting digital tools (Teams of 2–4).",
       keyBenefits: [
         "Structured investment readiness & commercial scaling curriculum",
-        "Direct connection to CBRD Fund grants and regional venture investors",
-        "Tailored mentorship on tech architecture, legal structure, and growth metrics",
+        "Direct connection to CBRD Fund support and regional venture investors",
+        "Tailored mentorship on tech architecture, business models, and growth metrics",
         "Proof-of-concept testing with corporate and telecom partners",
-        "High-visibility Demo Day pitching to investors and government stakeholders"
+        "Demo Day pitching to investors and government stakeholders",
       ],
       eligibility: [
-        "Early-stage digital startup or tech-enabled MSME.",
-        "Has worked on the solution for at least 6 months, OR has a functioning MVP.",
-        "Demonstrated proof of sales or validated user testing with early adopters.",
-        "At least one founder/team member dedicated full-time to the venture.",
-        "Team of 2 to 4 committed members with personal investment in the solution."
+        "Operates within the early-stage digital startup or MSME category.",
+        "Has worked on the solution for at least six months, or has an MVP.",
+        "Can show proof of sales, or a plan and potential to test the MVP with early adopters.",
+        "Has at least one team member working full-time on the business.",
+        "Demonstrates personal investment in developing the solution.",
+        "Has a team of 2 to 4 members (founding team members are encouraged to join).",
       ],
       dates: [
-        { label: "Application Status", value: "Cohort 3 Open" },
+        { label: "Application Opens", value: "Open Now (Cohort 3)" },
         { label: "Application Deadline", value: "10 January 2027" },
-        { label: "Review & Interviews", value: "Shortlisted candidates will be contacted" },
-        { label: "Mentoring & Workshops", value: "Weekly intensive masterclasses" },
-        { label: "Demo Day & Pitching", value: "Flagship Investor Showcase" }
+        { label: "Selection Announcement", value: "Shortlisted teams notified via Email & Telegram" },
+        { label: "Orientation Session", value: "To be announced (AUPP Technology Center)" },
+        { label: "Mentoring & Workshops", value: "Weekly structured mentoring & workshops" },
+        { label: "Demo Day / Pitching Event", value: "Flagship Investor Showcase" },
       ],
       contacts: [
         {
           name: "Mr. Rabou Lun",
-          role: "Startup Programs Coordinator",
+          role: "Startup Programs Coordinator, AUPP Technology Center",
           email: "r.lun@aupptechcenter.com",
           phone: "(+855) 77 325 214",
-          telegram: "@Raboulun"
+          telegram: "@Raboulun",
         },
         {
           name: "Ms. CHANN Chantha",
           role: "Entrepreneurship Support Officer, Smart Axiata",
           email: "chann.chantha@smart.com.kh",
-          phone: "+855 10 203 493"
-        }
-      ]
-    }
-  }
+          phone: "+855 10 203 493",
+        },
+      ],
+    },
+  },
 };

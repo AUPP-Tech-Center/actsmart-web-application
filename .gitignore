@@ -25,6 +25,9 @@ yarn-error.log*
 # local env files
 .env*.local
 
+# uploaded applicant files (local fallback storage)
+/data/uploads/
+
 # vercel
 .vercel
 

@@ -1,31 +1,72 @@
-import urllib.request
 import json
+import os
+import sys
+import urllib.error
+import urllib.request
+import uuid
 
-def test_endpoints():
-    base = "http://localhost:3005"
-    
-    # 1. Test GET /
-    req = urllib.request.Request(f"{base}/")
-    with urllib.request.urlopen(req) as res:
-        print("GET / status:", res.status)
 
-    # 2. Test GET /form/cohort-3/student
-    req = urllib.request.Request(f"{base}/form/cohort-3/student")
-    with urllib.request.urlopen(req) as res:
-        print("GET /form/cohort-3/student status:", res.status)
+BASE = os.environ.get("TEST_BASE_URL", "http://localhost:3005")
 
-    # 3. Test GET /form/cohort-3/digital-startup
-    req = urllib.request.Request(f"{base}/form/cohort-3/digital-startup")
-    with urllib.request.urlopen(req) as res:
-        print("GET /form/cohort-3/digital-startup status:", res.status)
 
-    # 4. Test POST /api/submit with valid Student registration
-    student_payload = {
+def post_json(path: str, payload: dict):
+    req = urllib.request.Request(
+        f"{BASE}{path}",
+        data=json.dumps(payload).encode("utf-8"),
+        headers={"Content-Type": "application/json"},
+    )
+    try:
+        with urllib.request.urlopen(req) as res:
+            return res.status, json.loads(res.read().decode("utf-8"))
+    except urllib.error.HTTPError as exc:
+        return exc.code, json.loads(exc.read().decode("utf-8"))
+
+
+def post_multipart(path: str, payload: dict, files: dict):
+    boundary = f"----ACTSmartBoundary{uuid.uuid4().hex}"
+    chunks = []
+
+    # payload JSON field
+    chunks.append(
+        (
+            f"--{boundary}\r\n"
+            f'Content-Disposition: form-data; name="payload"\r\n\r\n'
+            f"{json.dumps(payload)}\r\n"
+        ).encode("utf-8")
+    )
+
+    # binary file fields
+    for field_name, (filename, content_type, data_bytes) in files.items():
+        header = (
+            f"--{boundary}\r\n"
+            f'Content-Disposition: form-data; name="{field_name}"; filename="{filename}"\r\n'
+            f"Content-Type: {content_type}\r\n\r\n"
+        ).encode("utf-8")
+        chunks.append(header + data_bytes + b"\r\n")
+
+    chunks.append(f"--{boundary}--\r\n".encode("utf-8"))
+    body = b"".join(chunks)
+
+    req = urllib.request.Request(
+        f"{BASE}{path}",
+        data=body,
+        headers={"Content-Type": f"multipart/form-data; boundary={boundary}"},
+    )
+    try:
+        with urllib.request.urlopen(req) as res:
+            return res.status, json.loads(res.read().decode("utf-8"))
+    except urllib.error.HTTPError as exc:
+        return exc.code, json.loads(exc.read().decode("utf-8"))
+
+
+def make_student_individual():
+    return {
         "formType": "student",
         "cohortId": "cohort-3",
         "registrationType": "Individual",
-        "hearAbout": "University or Lecturer",
-        "joinedBefore": "No",
+        "hearAbout": ["Facebook", "Telegram", "University or educational institution"],
+        "joinedBefore": "Yes",
+        "joinedBeforeDetail": "2025 Student Hackathon",
         "fullName": "Sokha Chan",
         "gender": "Female",
         "email": "sokha.chan@example.com",
@@ -34,22 +75,25 @@ def test_endpoints():
         "university": "American University of Phnom Penh (AUPP)",
         "major": "Computer Science",
         "yearOfStudy": "Year 3",
-        "expectedGraduation": "2026",
-        "background": "Third-year Computer Science student passionate about building scalable mobile apps. Led volunteer tech training for 50 high school students.",
-        "startupRole": "Tech (Software Engineering, Product, Data)",
-        "industryInterest": "Fintech & Financial Services",
-        "coreSkills": "Full-stack mobile app development using React Native and Node.js. Built an automated attendance tracker with 500 active users.",
+        "expectedGraduation": "2027",
+        "background": "Third-year Computer Science student at AUPP (2024-2027). Volunteer mentor at Cambodia Youth Tech Camp (6 months) helping 50 students prototype web apps.",
+        "startupRole": "Tech (software, product, data)",
+        "industryInterest": "Fintech",
+        "coreSkills": "Full-stack development with TypeScript, React, and PostgreSQL. Built a campus attendance portal serving 400 students.",
         "hasCurrentPrograms": "No",
-        "hasPastPrograms": "No",
-        "openToMatch": "Yes, open to teammate matching",
+        "hasPastPrograms": "Yes",
+        "pastProgramsDetail": "Completed 2025 Youth Innovation Bootcamp and won Best Prototype.",
+        "openToMatch": "Yes",
+        "matchSkillsNeeded": "Business strategy and UI/UX design",
+        "disabilityStatus": "Prefer not to say",
         "ideaName": "PaySmart Cambodia",
-        "ideaDescription": "QR payment aggregation system for micro-merchants.",
-        "problemStatement": "Small street vendors face reconciliation issues across multiple banks.",
-        "targetUsers": "Informal vendors and micro retail shops.",
-        "solution": "All-in-one unified QR standee connected to an audio notification box.",
-        "differentiation": "Low-cost local hardware and multi-language audio prompts.",
+        "ideaDescription": "Unified QR reconciliation tool with voice alerts for Cambodian micro-merchants.",
+        "problemStatement": "Street vendors and small market stalls lose time manually matching daily bank transfer notifications across multiple payment apps.",
+        "targetUsers": "Small market vendors and micro retail shop owners across Phnom Penh.",
+        "solution": "A lightweight mobile app and audio speaker box that aggregates KHQR confirmations into one daily ledger.",
+        "differentiation": "Works offline-first with Khmer voice announcements and zero monthly hardware rental fees.",
         "stage": "Building a prototype or MVP",
-        "programGoals": "Seed fund for hardware prototyping and regulatory advisory.",
+        "programGoals": "Validate pricing with 50 merchants, find a business co-founder, and prepare for seed funding.",
         "availOrientation": True,
         "availHackathon": True,
         "availIncubation": True,
@@ -57,119 +101,257 @@ def test_endpoints():
         "consentDisqualification": True,
         "consentDataCollection": True,
         "consentProgramCommit": True,
+        "consentMediaPromo": True,
         "signatureName": "Sokha Chan",
-        "website_hp": ""
+        "website_hp": "",
     }
 
-    req = urllib.request.Request(
-        f"{base}/api/submit",
-        data=json.dumps(student_payload).encode("utf-8"),
-        headers={"Content-Type": "application/json"}
-    )
-    with urllib.request.urlopen(req) as res:
-        data = json.loads(res.read().decode("utf-8"))
-        print("POST /api/submit (Student) response:", data)
-        assert data["success"] is True
-        assert "ACT-C3-STU" in data["registrationId"]
 
-    # 5. Test POST /api/submit with valid Digital Startup registration
-    startup_payload = {
+def make_student_team():
+    base = make_student_individual()
+    base.update(
+        {
+            "registrationType": "Team",
+            "revenueModel": "Monthly merchant subscription at $5/month plus optional hardware audio box margin.",
+            "teamProgress": "Interviewed 25 market vendors and completed an interactive Figma prototype.",
+            "whyJoinTeam": "1. Structured mentorship from fintech founders. 2. Access to seed funding up to $8,000. 3. Corporate testing connections through Smart and CADT.",
+            "whySelectTeam": "1. Balanced tech, creative, and business team. 2. Validated local merchant pain point. 3. Full commitment to all program milestones.",
+            "businessPlanUrl": "https://drive.google.com/file/d/sample-plan/view",
+            "teamName": "Team PaySmart",
+            "teamSize": 2,
+            "teamOrigin": "Met during an AUPP software engineering course and collaborated on two hackathons over the past year.",
+            "teamSkillsGaps": "Strong software engineering and product design; seeking mentorship in regulatory compliance and B2B sales.",
+            "teamCommitted": "Yes",
+            "hoursPerWeek": "15-20 hours/week",
+            "consentTeamAgreement": True,
+            "members": [
+                {
+                    "fullName": "Dara Pich",
+                    "gender": "Male",
+                    "email": "dara.pich@example.com",
+                    "phone": "0961234567",
+                    "university": "Cambodia Academy of Digital Technology (CADT)",
+                    "major": "Digital Business",
+                    "yearOfStudy": "Year 4",
+                    "role": "Business (strategy, sales, operations, finance)",
+                    "background": "Fourth-year Digital Business student at CADT (2023-2027). Interned at a local retail distributor for 6 months managing merchant onboarding.",
+                    "coreSkills": "B2B merchant acquisition and unit economics modeling. Signed 15 local cafes during university entrepreneurship project.",
+                    "hasCurrentPrograms": "No",
+                    "hasPastPrograms": "No",
+                    "disabilityStatus": "No",
+                    "disabilityTypes": [],
+                }
+            ],
+        }
+    )
+    return base
+
+
+def make_digital_startup(track="Digital Startup Track"):
+    return {
         "formType": "digital-startup",
         "cohortId": "cohort-3",
+        "selectedTrack": track,
+        "hearAbout": ["LinkedIn", "Direct outreach from the ACTSmart team"],
         "businessName": "Cambodia HealthLogics",
         "industry": "Health and safety",
-        "category": "Start-up (MVP built, testing early users/customers)",
-        "startDate": "January 2025",
-        "registrationStatus": "Registered (Sole Proprietorship / Partnership / LLC)",
-        "onlineLink": "https://healthlogics.kh",
-        "mainContactName": "Dr. Vathanak Serey",
-        "mainContactEmail": "vathanak@healthlogics.kh",
-        "mainContactPhone": "017888999",
-        "mainContactTelegram": "https://t.me/vathanak_kh",
-        "businessDescription": "Digital outpatient booking and electronic medical record management for Cambodian clinics.",
-        "problemStatement": "Private clinics face long wait times and lost physical paper records.",
-        "productService": "SaaS clinical management platform and patient mobile check-in app.",
-        "digitalRole": "Cloud electronic health records with Telegram bot appointment reminders.",
-        "productStage": "MVP built and being tested",
-        "demoUrl": "https://youtube.com/watch?v=healthlogics-demo",
-        "targetCustomers": "Private dental, pediatrics, and general practice clinics in Phnom Penh.",
-        "competitorsDiff": "Tailored for local Khmer language prescription printing and offline-first cache.",
-        "revenueModel": "Tiered monthly software subscription ($39/mo to $99/mo per clinic).",
-        "tractionDescription": "Signed 8 private clinic pilot agreements with 1,200 patient visits logged.",
+        "startupStage": "MVP",
+        "businessDuration": "Between 12 months - 24 months",
+        "registrationStatus": "Registered (please enter registration type and year)",
+        "registrationDetail": "Ministry of Commerce LLC, 2025",
+        "founderStructure": "Two co-founders",
+        "leadContactName": "Dr. Vathanak Serey",
+        "leadContactDesignation": "Founder & CEO",
+        "leadContactEmail": "vathanak@healthlogics.kh",
+        "leadContactPhone": "017888999",
+        "leadContactTelegram": "https://t.me/vathanak_kh",
+        "operatingLocation": "Phnom Penh",
+        "targetMarket": "Cambodia",
+        "teamSize": 2,
+        "teamCommitmentConfirmed": True,
+        "teamMembers": [
+            {
+                "fullName": "Dr. Vathanak Serey",
+                "gender": "Male",
+                "designation": "Founder & CEO",
+                "roleStatus": "Co-founder/Founder",
+                "workingAvailability": "Full-Time",
+                "weeklyHours": "More than 40 hours",
+                "isGettingPaid": "Yes, the person gets paid monthly from the business.",
+                "email": "vathanak@healthlogics.kh",
+                "phone": "017888999",
+                "telegram": "@vathanak_kh",
+                "investmentForm": "A combination of the above",
+                "ownershipPercentage": "60%",
+            },
+            {
+                "fullName": "Sovanarith Touch",
+                "gender": "Male",
+                "designation": "Co-Founder & CTO",
+                "roleStatus": "Co-founder/Founder",
+                "workingAvailability": "Part-Time",
+                "weeklyHours": "21–30 hours",
+                "isGettingPaid": "No",
+                "email": "sovanarith@healthlogics.kh",
+                "phone": "012777888",
+                "telegram": "@sovanarith_dev",
+                "investmentForm": "Time and skills",
+                "ownershipPercentage": "40%",
+            },
+        ],
+        "missingSkills": "Healthcare regulatory advisory and B2B enterprise clinic sales leadership.",
+        "businessDescription": "HealthLogics builds cloud outpatient scheduling and Khmer electronic health records tailored for private clinics in Cambodia.",
+        "problemStatement": "Private clinics rely on paper charts and phone bookings, causing long patient wait times, lost medical history, and missed follow-ups.",
+        "productService": "A web-based clinic management dashboard paired with a Telegram patient booking and appointment reminder assistant.",
+        "targetCustomers": "Private dental, pediatric, and general practice clinics in Phnom Penh and provincial capitals.",
+        "digitalRole": "Cloud software automates patient intake, digital prescriptions, billing reconciliation, and automated Telegram follow-up notifications.",
+        "technologiesUsed": ["Web application / Platform", "Software / SaaS", "Automation"],
+        "marketSize": "Over 3,000 licensed private clinics in Cambodia with growing outpatient digitization demand.",
+        "competitorsDiff": "Unlike foreign EMR tools, HealthLogics supports native Khmer prescriptions, offline resilience, and local KHQR clinic billing.",
+        "revenueModel": "Monthly SaaS subscription tiers per clinic ranging from $49 to $129 per month.",
+        "pricingDetails": "$49/month starter clinic plan paid by clinic owners",
+        "customerNeedEvidence": "45 clinic owner interviews confirmed chart retrieval delays; 8 clinics signed paid pilot agreements after 2-week trials.",
+        "firstSaleStatus": "Yes, I have made multiple sales and started generating revenue.",
+        "tractionDescription": "5 paying clinics on monthly plans, 8 active pilot partners, and 1,200 patient visits processed in the last quarter.",
         "payingCustomersCount": "5",
         "activeUsersCount": "1200",
         "testedUsersCount": "45",
         "partnershipsCount": "8",
-        "teamSize": 2,
-        "fullTimeCount": "1",
-        "partTimeCount": "1",
-        "founders": [
-            {
-                "fullName": "Dr. Vathanak Serey",
-                "role": "CEO & Medical Director",
-                "employmentType": "Full-time",
-                "yearsExperience": "6 years clinical practice",
-                "linkedinUrl": "https://linkedin.com/in/vathanak"
-            },
-            {
-                "fullName": "Sovanarith Touch",
-                "role": "CTO & Lead Engineer",
-                "employmentType": "Part-time",
-                "yearsExperience": "5 years cloud architecture",
-                "linkedinUrl": "https://linkedin.com/in/sovanarith"
-            }
-        ],
-        "missingSkills": "Enterprise B2B hospital sales and legal compliance for medical data storage.",
-        "hoursPerWeek": "30 hours/week",
+        "revenueLast12Months": "$1,000 – $5,000",
         "personalInvestment": "Yes",
-        "personalInvestmentAmount": "8500",
-        "otherFunding": "None",
-        "scalePlan": "Expand from Phnom Penh to Siem Reap and Battambang clinics within 18 months.",
-        "biggestChallenges": "1. Hospital compliance trust, 2. B2B sales cycles, 3. Cloud infrastructure costs.",
-        "whyJoin": "1. CBRD Fund and MPTC network, 2. Structured healthcare regulatory mentorship, 3. Investor pitch preparation.",
-        "whySelectUs": "1. Working MVP with 8 active clinics, 2. Complementary clinical and technical founders, 3. Solves critical local health bottleneck.",
-        "successDefinition": "30 paying clinics and $3,000 monthly recurring revenue by Demo Day.",
-        "pitchDeckUrl": "https://drive.google.com/file/d/sample-deck/view",
+        "personalInvestmentAmount": "USD 8,500",
+        "investmentBreakdown": "Product development (USD 5,000), cloud & servers (USD 1,200), legal registration (USD 1,300), clinic onboarding & marketing (USD 1,000).",
+        "otherFunding": ["None"],
+        "seekingFunding": "Seeking USD 50,000 seed round for mobile engineering and provincial clinic expansion.",
+        "scalePlan": "Grow from 5 to 40 paying clinics in Phnom Penh in year 1, expand to Siem Reap and Battambang in year 2, and add pharmacy integrations in year 3.",
+        "biggestChallenges": "1. Long clinic onboarding cycles. 2. Data privacy compliance trust. 3. Limited dedicated sales staff.",
+        "whyJoin": "1. Structured commercial scaling mentorship. 2. Access to MPTC and CBRD Fund ecosystem. 3. Investor readiness ahead of seed fundraising.",
+        "whySelectUs": "We have paying clinics, a live digital MVP solving a critical healthcare workflow gap, and a dedicated founder team.",
+        "successDefinition": "Reach 25 paying clinics, $2,000 MRR, and an investor-ready data room by Demo Day.",
+        "websiteUrl": "https://healthlogics.kh",
+        "facebookUrl": "https://facebook.com/healthlogicskh",
+        "demoUrl": "https://youtu.be/healthlogics-demo-video",
         "hasPastPrograms": "No",
         "hasCurrentPrograms": "No",
+        "references": [
+            {
+                "fullName": "Dr. Sophea Kim",
+                "designation": "Clinic Director",
+                "organization": "Phnom Penh Family Clinic",
+                "email": "sophea@ppfamilyclinic.kh",
+                "phone": "012111222",
+            },
+            {
+                "fullName": "Bora Meas",
+                "designation": "Startup Mentor",
+                "organization": "Cambodia Tech Advisors",
+                "email": "bora@techadvisors.kh",
+                "phone": "017333444",
+            },
+            {
+                "fullName": "Lina Chhay",
+                "designation": "Operations Partner",
+                "organization": "MedSupply Cambodia",
+                "email": "lina@medsupply.kh",
+                "phone": "096555666",
+            },
+        ],
         "availOrientation": True,
         "availWorkshops": True,
         "availDemoDay": True,
         "consentFullTimeMember": True,
-        "consentSixMonthsWork": True,
         "consentProofUponRequest": True,
         "consentTrueInfo": True,
         "consentDisqualification": True,
         "consentPartnersData": True,
         "consentShareNonConfidential": True,
         "signatureName": "Dr. Vathanak Serey",
-        "website_hp": ""
+        "website_hp": "",
     }
 
-    req = urllib.request.Request(
-        f"{base}/api/submit",
-        data=json.dumps(startup_payload).encode("utf-8"),
-        headers={"Content-Type": "application/json"}
-    )
-    with urllib.request.urlopen(req) as res:
-        data = json.loads(res.read().decode("utf-8"))
-        print("POST /api/submit (Digital Startup) response:", data)
-        assert data["success"] is True
-        assert "ACT-C3-DIG" in data["registrationId"]
 
-    # 6. Test Honeypot rejection
-    bot_payload = {**student_payload, "website_hp": "http://spambot.com"}
-    req = urllib.request.Request(
-        f"{base}/api/submit",
-        data=json.dumps(bot_payload).encode("utf-8"),
-        headers={"Content-Type": "application/json"}
-    )
-    with urllib.request.urlopen(req) as res:
-        data = json.loads(res.read().decode("utf-8"))
-        print("POST /api/submit (Honeypot) response:", data)
-        assert data["registrationId"] == "ACT-C3-OK"
+def test_endpoints():
+    # 1. Page routes
+    for route in ["/", "/form/cohort-3/student", "/form/cohort-3/digital-startup", "/form/cohort-3/startup"]:
+        with urllib.request.urlopen(f"{BASE}{route}") as res:
+            print(f"GET {route} -> {res.status}")
+            assert res.status == 200
 
-    print("\nALL VERIFICATION TESTS PASSED SUCCESSFULLY!")
+    # 2. Student Individual submission
+    status, data = post_json("/api/submit", make_student_individual())
+    print("POST Student Individual ->", status, data)
+    assert status == 200 and data["success"] is True and "ACT-C3-STU" in data["registrationId"]
+
+    # 3. Student Team submission (with full E1–E12 member)
+    status, data = post_json("/api/submit", make_student_team())
+    print("POST Student Team ->", status, data)
+    assert status == 200 and data["success"] is True and "ACT-C3-STU" in data["registrationId"]
+
+    # 4. Digital Startup Track multipart submission with real PDF uploads
+    dummy_pdf = b"%PDF-1.4\n1 0 obj <<>> endobj\ntrailer <<>>\n%%EOF\n"
+    status, data = post_multipart(
+        "/api/submit",
+        make_digital_startup("Digital Startup Track"),
+        files={
+            "registrationProof": ("moc-cert.pdf", "application/pdf", dummy_pdf),
+            "memberCv_1": ("vathanak-cv.pdf", "application/pdf", dummy_pdf),
+            "memberCv_2": ("sovanarith-cv.pdf", "application/pdf", dummy_pdf),
+            "pitchDeck": ("healthlogics-deck.pdf", "application/pdf", dummy_pdf),
+            "businessModelCanvas": ("healthlogics-bmc.pdf", "application/pdf", dummy_pdf),
+        },
+    )
+    print("POST Digital Startup Multipart ->", status, data)
+    assert status == 200 and data["success"] is True and data["uploadedFileCount"] == 5
+    upload_dir = os.path.join(os.getcwd(), "data", "uploads", data["registrationId"])
+    assert os.path.isdir(upload_dir), f"Expected upload dir {upload_dir}"
+    saved_files = os.listdir(upload_dir)
+    print("Saved upload files:", saved_files)
+    assert len(saved_files) == 5
+
+    # 5. Non-Digital-MSME Track JSON submission (using shareable URL fallback)
+    msme = make_digital_startup("Non-Digital-MSME Track")
+    msme["pitchDeckUrl"] = "https://drive.google.com/file/d/msme-deck/view"
+    msme["businessModelCanvasUrl"] = "https://drive.google.com/file/d/msme-bmc/view"
+    status, data = post_json("/api/submit", msme)
+    print("POST Non-Digital-MSME JSON ->", status, data)
+    assert status == 200 and data["success"] is True
+
+    # 6. Validation failures (HTTP 422)
+    ideation = make_digital_startup()
+    ideation["startupStage"] = "Ideation"
+    ideation["pitchDeckUrl"] = "https://drive.google.com/file/d/deck/view"
+    ideation["businessModelCanvasUrl"] = "https://drive.google.com/file/d/bmc/view"
+    status, data = post_json("/api/submit", ideation)
+    print("POST Digital Startup Ideation (expected 422) ->", status, data.get("fieldErrors"))
+    assert status == 422 and "startupStage" in data.get("fieldErrors", {})
+
+    over_limit = make_student_individual()
+    over_limit["problemStatement"] = " ".join(["word"] * 105)
+    status, data = post_json("/api/submit", over_limit)
+    print("POST Student >100 words (expected 422) ->", status, data.get("fieldErrors"))
+    assert status == 422 and "problemStatement" in data.get("fieldErrors", {})
+
+    missing_refs = make_digital_startup()
+    missing_refs["pitchDeckUrl"] = "https://drive.google.com/file/d/deck/view"
+    missing_refs["businessModelCanvasUrl"] = "https://drive.google.com/file/d/bmc/view"
+    missing_refs["references"] = missing_refs["references"][:2]
+    status, data = post_json("/api/submit", missing_refs)
+    print("POST Digital Startup <3 refs (expected 422) ->", status, data.get("fieldErrors"))
+    assert status == 422 and "references" in data.get("fieldErrors", {})
+
+    # 7. Honeypot silent rejection
+    bot = make_student_individual()
+    bot["website_hp"] = "http://spam.example"
+    status, data = post_json("/api/submit", bot)
+    print("POST Honeypot ->", status, data)
+    assert status == 200 and data["registrationId"] == "ACT-C3-OK"
+
+    print("\nALL API & MULTIPART VERIFICATION TESTS PASSED!")
+
 
 if __name__ == "__main__":
-    test_endpoints()
+    try:
+        test_endpoints()
+    except Exception as e:
+        print("TEST FAILED:", e)
+        sys.exit(1)

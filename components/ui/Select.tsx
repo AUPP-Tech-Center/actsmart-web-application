@@ -18,12 +18,13 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(
       <div className="relative w-full">
         <select
           ref={ref}
+          aria-invalid={hasError ? "true" : undefined}
           className={clsx(
             "w-full px-3.5 py-2.5 pr-10 bg-brand-surface rounded-lg text-sm text-brand-body appearance-none",
-            "border transition-all duration-150 outline-none cursor-pointer",
+            "border transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 cursor-pointer",
             hasError
-              ? "border-brand-error focus:ring-2 focus:ring-brand-error/20"
-              : "border-brand-line hover:border-gray-300 focus:border-brand-blue focus:ring-3 focus:ring-brand-blue/10",
+              ? "border-brand-error focus-visible:ring-brand-error/25"
+              : "border-brand-line hover:border-gray-300 focus-visible:border-brand-blue focus-visible:ring-brand-blue/20",
             className
           )}
           {...props}
@@ -45,7 +46,7 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(
           {children}
         </select>
         <div className="absolute inset-y-0 right-0 flex items-center pr-3 pointer-events-none text-brand-muted">
-          <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7" />
           </svg>
         </div>

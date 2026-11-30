@@ -16,12 +16,71 @@
 body {
   margin: 0;
   background-color: var(--bg);
-  background-image:
-    radial-gradient(circle at 10% 10%, rgba(20, 37, 98, 0.04), transparent 40%),
-    radial-gradient(circle at 90% 90%, rgba(0, 150, 57, 0.04), transparent 45%);
   color: #1e293b;
   font-family: var(--font-ubuntu);
+  accent-color: var(--brand-blue);
   -webkit-font-smoothing: antialiased;
+}
+
+.visually-hidden {
+  position: absolute;
+  clip-path: inset(50%);
+  overflow: hidden;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  border: 0;
+  white-space: nowrap;
+}
+
+/* Accessible fallback for browsers without native accent-color support */
+@supports not (accent-color: var(--brand-blue)) {
+  input[type="checkbox"],
+  input[type="radio"] {
+    appearance: none;
+    -webkit-appearance: none;
+    background-color: #ffffff;
+    border: 1.5px solid #94a3b8;
+    display: inline-grid;
+    place-content: center;
+  }
+
+  input[type="checkbox"] {
+    border-radius: 4px;
+  }
+
+  input[type="radio"] {
+    border-radius: 9999px;
+  }
+
+  input[type="checkbox"]:checked,
+  input[type="radio"]:checked {
+    background-color: var(--brand-blue);
+    border-color: var(--brand-blue);
+  }
+
+  input[type="checkbox"]:checked::before {
+    content: "✓";
+    color: #ffffff;
+    font-size: 0.75rem;
+    font-weight: 700;
+    line-height: 1;
+  }
+
+  input[type="radio"]:checked::before {
+    content: "";
+    width: 0.45rem;
+    height: 0.45rem;
+    border-radius: 9999px;
+    background-color: #ffffff;
+  }
+
+  input[type="checkbox"]:focus-visible,
+  input[type="radio"]:focus-visible {
+    outline: 2px solid var(--brand-blue);
+    outline-offset: 2px;
+  }
 }
 
 /* Custom Scrollbar */

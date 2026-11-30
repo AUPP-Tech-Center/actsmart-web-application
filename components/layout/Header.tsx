@@ -89,7 +89,7 @@ export function Header({ currentTrack = "home", cohortText = "#Cohort3" }: Heade
                 : "text-brand-muted hover:text-brand-blue hover:bg-white/60"
               }`}
           >
-            Digital Startup Track
+            MVP / MSME Track
           </Link>
         </nav>
       </div>

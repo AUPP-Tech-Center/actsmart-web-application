@@ -8,10 +8,10 @@ A lightweight, secure, premium, and reusable registration web application built 
 
 | Route | Description | Direct URL |
 | :--- | :--- | :--- |
-| **Portal Hub** | Program directory, track selector & comparison | `/` |
-| **Student Registration** | Student startup innovators (Individual or Teams 2–5) | `/form/cohort-3/student` |
-| **Digital Startup Registration** | Early-stage digital ventures & tech-enabled MSMEs (Teams 2–4) | `/form/cohort-3/digital-startup` |
-| **API Submission Endpoint** | Secure server-side validation & Google Sheets pipeline | `/api/submit` |
+| **Unified Application Portal** | Automatic track routing across Track 1 (Student), Track 2 (Digital Startup), and Track 3 (Non-Digital-MSME) | `/` |
+| **Student Startup Form (Track 1)** | University student innovators (Individual or Teams 2–4) | `/form/cohort-3/student` |
+| **MVP / MSME Form (Track 2 & Track 3)** | Early-stage digital startups (`?track=digital-startup`) and non-digital MSMEs (`?track=non-digital-msme`) (Teams 2–4) | `/form/cohort-3/digital-startup` |
+| **API Submission Endpoint** | Server-side Zod validation, multipart file upload handling, and Google Sheets pipeline | `/api/submit` |
 
 ---
 
@@ -60,7 +60,7 @@ GOOGLE_SHEET_ID_DIGITAL=your_digital_sheet_id
 ```
 
 ### Local Fallback / Audit Log
-If neither Google Sheets method is configured, submissions are automatically recorded to `data/submissions.jsonl` with full timestamps and unique registration IDs (`ACT-C3-STU-...` / `ACT-C3-DIG-...`).
+If neither Google Sheets method is configured, submissions are automatically recorded to `data/submissions.jsonl` with full timestamps and unique registration IDs (`ACT-C3-STU-...` / `ACT-C3-DIG-...`), and uploaded applicant files (Registration Proof, CVs, Pitch Deck, Business Model / Lean Canvas) are stored under `data/uploads/<registrationId>/`.
 
 ---
 

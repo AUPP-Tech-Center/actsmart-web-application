@@ -10,12 +10,13 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(
     return (
       <input
         ref={ref}
+        aria-invalid={hasError ? "true" : undefined}
         className={clsx(
           "w-full px-3.5 py-2.5 bg-brand-surface rounded-lg text-sm text-brand-body placeholder:text-gray-400",
-          "border transition-all duration-150 outline-none",
+          "border transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2",
           hasError
-            ? "border-brand-error focus:ring-2 focus:ring-brand-error/20"
-            : "border-brand-line hover:border-gray-300 focus:border-brand-blue focus:ring-3 focus:ring-brand-blue/10",
+            ? "border-brand-error focus-visible:ring-brand-error/25"
+            : "border-brand-line hover:border-gray-300 focus-visible:border-brand-blue focus-visible:ring-brand-blue/20",
           className
         )}
         {...props}

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { Header } from "@/components/layout/Header";
@@ -10,60 +10,159 @@ import { FormField } from "@/components/ui/FormField";
 import { Input } from "@/components/ui/Input";
 import { Select } from "@/components/ui/Select";
 import { Textarea, countWords } from "@/components/ui/Textarea";
+import { RadioGroup } from "@/components/ui/RadioGroup";
 import { Checkbox } from "@/components/ui/Checkbox";
+import { FileUpload } from "@/components/ui/FileUpload";
 import { Badge } from "@/components/ui/Badge";
 import { SuccessScreen } from "@/components/form/SuccessScreen";
+import { StartupStageReference } from "@/components/form/StartupStageReference";
 import {
   COHORT_3_CONFIG,
   DIGITAL_STARTUP_INDUSTRIES,
+  DIGITAL_TRACK_CHOICES,
   HEAR_CHANNELS,
+  STARTUP_DEVELOPMENT_STAGES,
+  BUSINESS_DURATION_OPTIONS,
+  LEGAL_REGISTRATION_OPTIONS,
+  FOUNDER_STRUCTURE_OPTIONS,
+  OPERATING_LOCATION_OPTIONS,
+  TARGET_MARKET_OPTIONS,
+  MEMBER_GENDER_OPTIONS,
+  MEMBER_ROLE_STATUS_OPTIONS,
+  MEMBER_AVAILABILITY_OPTIONS,
+  MEMBER_WEEKLY_HOURS_OPTIONS,
+  MEMBER_PAID_OPTIONS,
+  MEMBER_INVESTMENT_FORM_OPTIONS,
+  SOLUTION_TECHNOLOGIES,
+  FIRST_SALE_OPTIONS,
+  REVENUE_TIERS,
+  OTHER_FUNDING_OPTIONS,
 } from "@/config/cohorts";
 
-interface FounderData {
+interface TeamMemberState {
   fullName: string;
-  role: string;
-  employmentType: "Full-time" | "Part-time" | "Advisor / Co-founder";
-  yearsExperience: string;
-  linkedinUrl: string;
+  gender: string;
+  designation: string;
+  roleStatus: string;
+  workingAvailability: string;
+  weeklyHours: string;
+  isGettingPaid: string;
+  email: string;
+  phone: string;
+  telegram: string;
+  investmentForm: string;
+  ownershipPercentage: string;
+  cvFile: File | null;
+  cvLink: string;
+}
+
+interface ReferenceState {
+  fullName: string;
+  designation: string;
+  organization: string;
+  email: string;
+  phone: string;
+}
+
+function createEmptyTeamMember(isFirst = false): TeamMemberState {
+  return {
+    fullName: "",
+    gender: "",
+    designation: "",
+    roleStatus: isFirst ? "Co-founder/Founder" : "",
+    workingAvailability: isFirst ? "Full-Time" : "",
+    weeklyHours: "",
+    isGettingPaid: "",
+    email: "",
+    phone: "",
+    telegram: "",
+    investmentForm: "",
+    ownershipPercentage: "",
+    cvFile: null,
+    cvLink: "",
+  };
+}
+
+function createEmptyReference(): ReferenceState {
+  return {
+    fullName: "",
+    designation: "",
+    organization: "",
+    email: "",
+    phone: "",
+  };
 }
 
 export default function DigitalStartupRegistrationPage() {
   const track = COHORT_3_CONFIG.tracks["digital-startup"];
+  const errorBannerRef = useRef<HTMLDivElement>(null);
 
-  // Section 2: Business Basics
+  // Track sub-selection (Track 2 vs Track 3)
+  const [selectedTrack, setSelectedTrack] = useState<"Digital Startup Track" | "Non-Digital-MSME Track">(
+    "Digital Startup Track"
+  );
+
+  useEffect(() => {
+    const param = new URLSearchParams(window.location.search).get("track");
+    if (param === "non-digital-msme") {
+      setSelectedTrack("Non-Digital-MSME Track");
+    } else if (param === "digital-startup") {
+      setSelectedTrack("Digital Startup Track");
+    }
+  }, []);
+
+  // Section 1 opening question
+  const [hearAbout, setHearAbout] = useState<string[]>([]);
+  const [hearAboutOther, setHearAboutOther] = useState("");
+
+  // Section 2: Business Basics and Screening
   const [businessName, setBusinessName] = useState("");
   const [industry, setIndustry] = useState("");
   const [industryOther, setIndustryOther] = useState("");
-  const [category, setCategory] = useState("");
-  const [startDate, setStartDate] = useState("");
+  const [startupStage, setStartupStage] = useState("");
+  const [businessDuration, setBusinessDuration] = useState("");
   const [registrationStatus, setRegistrationStatus] = useState("");
   const [registrationDetail, setRegistrationDetail] = useState("");
-  const [onlineLink, setOnlineLink] = useState("");
+  const [registrationProofFile, setRegistrationProofFile] = useState<File | null>(null);
+  const [registrationProofLink, setRegistrationProofLink] = useState("");
+  const [founderStructure, setFounderStructure] = useState("");
 
-  // Section 3: Contact Information
-  const [mainContactName, setMainContactName] = useState("");
-  const [mainContactEmail, setMainContactEmail] = useState("");
-  const [mainContactPhone, setMainContactPhone] = useState("");
-  const [mainContactTelegram, setMainContactTelegram] = useState("");
-  const [secondContactName, setSecondContactName] = useState("");
-  const [secondContactEmail, setSecondContactEmail] = useState("");
-  const [secondContactPhone, setSecondContactPhone] = useState("");
-  const [secondContactTelegram, setSecondContactTelegram] = useState("");
+  const [leadContactName, setLeadContactName] = useState("");
+  const [leadContactDesignation, setLeadContactDesignation] = useState("");
+  const [leadContactEmail, setLeadContactEmail] = useState("");
+  const [leadContactPhone, setLeadContactPhone] = useState("");
+  const [leadContactTelegram, setLeadContactTelegram] = useState("");
+
+  const [operatingLocation, setOperatingLocation] = useState("");
+  const [operatingLocationOther, setOperatingLocationOther] = useState("");
+  const [targetMarket, setTargetMarket] = useState("");
+  const [targetMarketOther, setTargetMarketOther] = useState("");
+
+  // Section 3: Team & Contact Information
+  const [teamSize, setTeamSize] = useState<number>(2);
+  const [teamCommitmentConfirmed, setTeamCommitmentConfirmed] = useState(false);
+  const [teamMembers, setTeamMembers] = useState<TeamMemberState[]>([
+    createEmptyTeamMember(true),
+    createEmptyTeamMember(false),
+  ]);
+  const [missingSkills, setMissingSkills] = useState("");
 
   // Section 4: Your Solution
   const [businessDescription, setBusinessDescription] = useState("");
   const [problemStatement, setProblemStatement] = useState("");
   const [productService, setProductService] = useState("");
-  const [digitalRole, setDigitalRole] = useState("");
-  const [productStage, setProductStage] = useState("");
-  const [demoUrl, setDemoUrl] = useState("");
   const [targetCustomers, setTargetCustomers] = useState("");
+  const [digitalRole, setDigitalRole] = useState("");
+  const [technologiesUsed, setTechnologiesUsed] = useState<string[]>([]);
+  const [technologiesOther, setTechnologiesOther] = useState("");
   const [marketSize, setMarketSize] = useState("");
   const [competitorsDiff, setCompetitorsDiff] = useState("");
   const [revenueModel, setRevenueModel] = useState("");
   const [pricingDetails, setPricingDetails] = useState("");
 
-  // Section 5: Traction and Validation
+  // Section 5: Business Traction and Validation
+  const [customerNeedEvidence, setCustomerNeedEvidence] = useState("");
+  const [firstSaleStatus, setFirstSaleStatus] = useState("");
   const [tractionDescription, setTractionDescription] = useState("");
   const [payingCustomersCount, setPayingCustomersCount] = useState("");
   const [activeUsersCount, setActiveUsersCount] = useState("");
@@ -71,63 +170,56 @@ export default function DigitalStartupRegistrationPage() {
   const [partnershipsCount, setPartnershipsCount] = useState("");
   const [revenueLast12Months, setRevenueLast12Months] = useState("");
 
-  // Section 6: Team
-  const [teamSize, setTeamSize] = useState<number>(2);
-  const [fullTimeCount, setFullTimeCount] = useState("1");
-  const [partTimeCount, setPartTimeCount] = useState("1");
-  const [founders, setFounders] = useState<FounderData[]>([
-    {
-      fullName: "",
-      role: "CEO / Managing Founder",
-      employmentType: "Full-time",
-      yearsExperience: "",
-      linkedinUrl: "",
-    },
-    {
-      fullName: "",
-      role: "CTO / Tech Lead",
-      employmentType: "Part-time",
-      yearsExperience: "",
-      linkedinUrl: "",
-    },
-  ]);
-  const [missingSkills, setMissingSkills] = useState("");
-  const [hoursPerWeek, setHoursPerWeek] = useState("");
-
-  // Section 7: Investment, Funding and Growth
+  // Section 6: Investment, Funding and Growth
   const [personalInvestment, setPersonalInvestment] = useState("");
   const [personalInvestmentAmount, setPersonalInvestmentAmount] = useState("");
-  const [otherFunding, setOtherFunding] = useState("");
+  const [investmentBreakdown, setInvestmentBreakdown] = useState("");
+  const [otherFunding, setOtherFunding] = useState<string[]>([]);
   const [otherFundingDetail, setOtherFundingDetail] = useState("");
   const [seekingFunding, setSeekingFunding] = useState("");
   const [scalePlan, setScalePlan] = useState("");
   const [biggestChallenges, setBiggestChallenges] = useState("");
 
-  // Section 8: Why ACTSmart
+  // Section 7: Why ACTSmart
   const [whyJoin, setWhyJoin] = useState("");
   const [whySelectUs, setWhySelectUs] = useState("");
   const [successDefinition, setSuccessDefinition] = useState("");
+
+  // Section 8: Important Documents, References, Attachments
+  const [websiteUrl, setWebsiteUrl] = useState("");
+  const [appUrl, setAppUrl] = useState("");
+  const [facebookUrl, setFacebookUrl] = useState("");
+  const [instagramUrl, setInstagramUrl] = useState("");
+  const [tiktokUrl, setTiktokUrl] = useState("");
+  const [otherLinksUrl, setOtherLinksUrl] = useState("");
+  const [pitchDeckFile, setPitchDeckFile] = useState<File | null>(null);
   const [pitchDeckUrl, setPitchDeckUrl] = useState("");
+  const [bmcFile, setBmcFile] = useState<File | null>(null);
+  const [bmcUrl, setBmcUrl] = useState("");
+  const [demoUrl, setDemoUrl] = useState("");
   const [hasPastPrograms, setHasPastPrograms] = useState("");
   const [pastProgramsDetail, setPastProgramsDetail] = useState("");
   const [hasCurrentPrograms, setHasCurrentPrograms] = useState("");
   const [currentProgramsDetail, setCurrentProgramsDetail] = useState("");
-  const [hearAbout, setHearAbout] = useState("");
+  const [references, setReferences] = useState<ReferenceState[]>([
+    createEmptyReference(),
+    createEmptyReference(),
+    createEmptyReference(),
+  ]);
 
-  // Section 10: Commitments
+  // Section 9: Availability Commitment, Consent and Agreement
   const [availOrientation, setAvailOrientation] = useState(false);
   const [availWorkshops, setAvailWorkshops] = useState(false);
   const [availDemoDay, setAvailDemoDay] = useState(false);
 
-  // Section 11: Consent
   const [consentFullTimeMember, setConsentFullTimeMember] = useState(false);
-  const [consentSixMonthsWork, setConsentSixMonthsWork] = useState(false);
   const [consentProofUponRequest, setConsentProofUponRequest] = useState(false);
   const [consentTrueInfo, setConsentTrueInfo] = useState(false);
   const [consentDisqualification, setConsentDisqualification] = useState(false);
   const [consentPartnersData, setConsentPartnersData] = useState(false);
   const [consentShareNonConfidential, setConsentShareNonConfidential] = useState(false);
   const [signatureName, setSignatureName] = useState("");
+  const [honeypot, setHoneypot] = useState("");
 
   // Submission UI states
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -138,29 +230,68 @@ export default function DigitalStartupRegistrationPage() {
     submittedAt: string;
   } | null>(null);
 
-  const handleTeamSizeChange = (newSize: number) => {
-    setTeamSize(newSize);
-    const updated = [...founders];
-    if (updated.length < newSize) {
-      while (updated.length < newSize) {
-        updated.push({
-          fullName: "",
-          role: "Co-founder",
-          employmentType: "Part-time",
-          yearsExperience: "",
-          linkedinUrl: "",
-        });
-      }
-    } else if (updated.length > newSize) {
-      updated.splice(newSize);
-    }
-    setFounders(updated);
+  const getError = (key: string) => fieldErrors[key]?.[0];
+
+  const toggleHearChannel = (channel: string) => {
+    setHearAbout((prev) =>
+      prev.includes(channel) ? prev.filter((c) => c !== channel) : [...prev, channel]
+    );
   };
 
-  const updateFounder = (idx: number, field: keyof FounderData, val: any) => {
-    const updated = [...founders];
-    updated[idx] = { ...updated[idx], [field]: val };
-    setFounders(updated);
+  const toggleTechnology = (tech: string) => {
+    setTechnologiesUsed((prev) =>
+      prev.includes(tech) ? prev.filter((t) => t !== tech) : [...prev, tech]
+    );
+  };
+
+  const toggleOtherFunding = (opt: string) => {
+    setOtherFunding((prev) => {
+      if (opt === "None") {
+        return prev.includes("None") ? [] : ["None"];
+      }
+      const withoutNone = prev.filter((item) => item !== "None");
+      return withoutNone.includes(opt)
+        ? withoutNone.filter((item) => item !== opt)
+        : [...withoutNone, opt];
+    });
+  };
+
+  const handleTeamSizeChange = (newSize: number) => {
+    setTeamSize(newSize);
+    setTeamMembers((prev) => {
+      const updated = [...prev];
+      while (updated.length < newSize) {
+        updated.push(createEmptyTeamMember(false));
+      }
+      if (updated.length > newSize) {
+        updated.splice(newSize);
+      }
+      return updated;
+    });
+  };
+
+  const updateTeamMember = <K extends keyof TeamMemberState>(
+    idx: number,
+    field: K,
+    val: TeamMemberState[K]
+  ) => {
+    setTeamMembers((prev) => {
+      const updated = [...prev];
+      updated[idx] = { ...updated[idx], [field]: val };
+      return updated;
+    });
+  };
+
+  const updateReference = <K extends keyof ReferenceState>(
+    idx: number,
+    field: K,
+    val: ReferenceState[K]
+  ) => {
+    setReferences((prev) => {
+      const updated = [...prev];
+      updated[idx] = { ...updated[idx], [field]: val };
+      return updated;
+    });
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -172,38 +303,67 @@ export default function DigitalStartupRegistrationPage() {
     const payload = {
       formType: "digital-startup",
       cohortId: "cohort-3",
+      selectedTrack,
+
+      hearAbout,
+      hearAboutOther,
 
       businessName,
-      industry: industry === "Other" ? `Other: ${industryOther}` : industry,
-      category,
-      startDate,
-      registrationStatus:
-        registrationStatus.startsWith("Registered") && registrationDetail
-          ? `${registrationStatus} (${registrationDetail})`
-          : registrationStatus,
-      onlineLink,
+      industry,
+      industryOther,
+      startupStage,
+      businessDuration,
+      registrationStatus,
+      registrationDetail,
+      registrationProofFileName: registrationProofFile?.name || "",
+      registrationProofLink,
+      founderStructure,
 
-      mainContactName,
-      mainContactEmail,
-      mainContactPhone,
-      mainContactTelegram,
-      secondContactName,
-      secondContactEmail,
-      secondContactPhone,
-      secondContactTelegram,
+      leadContactName,
+      leadContactDesignation,
+      leadContactEmail,
+      leadContactPhone,
+      leadContactTelegram,
+
+      operatingLocation,
+      operatingLocationOther,
+      targetMarket,
+      targetMarketOther,
+
+      teamSize,
+      teamCommitmentConfirmed,
+      teamMembers: teamMembers.map((m) => ({
+        fullName: m.fullName,
+        gender: m.gender,
+        designation: m.designation,
+        roleStatus: m.roleStatus,
+        workingAvailability: m.workingAvailability,
+        weeklyHours: m.weeklyHours,
+        isGettingPaid: m.isGettingPaid,
+        email: m.email,
+        phone: m.phone,
+        telegram: m.telegram,
+        investmentForm: m.investmentForm,
+        ownershipPercentage: m.ownershipPercentage,
+        cvFileName: m.cvFile?.name || "",
+        cvLink: m.cvLink,
+      })),
+      missingSkills,
 
       businessDescription,
       problemStatement,
       productService,
-      digitalRole,
-      productStage,
-      demoUrl,
       targetCustomers,
+      digitalRole,
+      technologiesUsed,
+      technologiesOther,
       marketSize,
       competitorsDiff,
       revenueModel,
       pricingDetails,
 
+      customerNeedEvidence,
+      firstSaleStatus,
       tractionDescription,
       payingCustomersCount,
       activeUsersCount,
@@ -211,16 +371,11 @@ export default function DigitalStartupRegistrationPage() {
       partnershipsCount,
       revenueLast12Months,
 
-      teamSize,
-      fullTimeCount,
-      partTimeCount,
-      founders,
-      missingSkills,
-      hoursPerWeek,
-
       personalInvestment,
       personalInvestmentAmount,
-      otherFunding: otherFunding === "Other" ? `Other: ${otherFundingDetail}` : otherFunding,
+      investmentBreakdown,
+      otherFunding,
+      otherFundingDetail,
       seekingFunding,
       scalePlan,
       biggestChallenges,
@@ -228,19 +383,29 @@ export default function DigitalStartupRegistrationPage() {
       whyJoin,
       whySelectUs,
       successDefinition,
+
+      websiteUrl,
+      appUrl,
+      facebookUrl,
+      instagramUrl,
+      tiktokUrl,
+      otherLinksUrl,
+      pitchDeckFileName: pitchDeckFile?.name || "",
       pitchDeckUrl,
+      businessModelCanvasFileName: bmcFile?.name || "",
+      businessModelCanvasUrl: bmcUrl,
+      demoUrl,
       hasPastPrograms,
       pastProgramsDetail,
       hasCurrentPrograms,
       currentProgramsDetail,
-      hearAbout,
+      references,
 
       availOrientation,
       availWorkshops,
       availDemoDay,
 
       consentFullTimeMember,
-      consentSixMonthsWork,
       consentProofUponRequest,
       consentTrueInfo,
       consentDisqualification,
@@ -248,14 +413,31 @@ export default function DigitalStartupRegistrationPage() {
       consentShareNonConfidential,
       signatureName,
 
-      website_hp: "",
+      website_hp: honeypot,
     };
 
     try {
+      const formData = new FormData();
+      formData.append("payload", JSON.stringify(payload));
+
+      if (registrationProofFile) {
+        formData.append("registrationProof", registrationProofFile);
+      }
+      teamMembers.forEach((m, idx) => {
+        if (m.cvFile) {
+          formData.append(`memberCv_${idx + 1}`, m.cvFile);
+        }
+      });
+      if (pitchDeckFile) {
+        formData.append("pitchDeck", pitchDeckFile);
+      }
+      if (bmcFile) {
+        formData.append("businessModelCanvas", bmcFile);
+      }
+
       const res = await fetch("/api/submit", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
+        body: formData,
       });
 
       const result = await res.json();
@@ -265,7 +447,10 @@ export default function DigitalStartupRegistrationPage() {
         if (result.fieldErrors) {
           setFieldErrors(result.fieldErrors);
         }
-        window.scrollTo({ top: 400, behavior: "smooth" });
+        requestAnimationFrame(() => {
+          errorBannerRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+          errorBannerRef.current?.focus();
+        });
         return;
       }
 
@@ -274,9 +459,13 @@ export default function DigitalStartupRegistrationPage() {
         submittedAt: result.submittedAt || new Date().toISOString(),
       });
       window.scrollTo({ top: 0, behavior: "smooth" });
-    } catch (err: any) {
+    } catch (err) {
       console.error("Submission failed:", err);
       setSubmitError("Network connection error. Please try again.");
+      requestAnimationFrame(() => {
+        errorBannerRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+        errorBannerRef.current?.focus();
+      });
     } finally {
       setIsSubmitting(false);
     }
@@ -292,16 +481,16 @@ export default function DigitalStartupRegistrationPage() {
             <SuccessScreen
               registrationId={successData.registrationId}
               applicantName={businessName || "Startup Applicant"}
-              trackName="Digital Startup &amp; MSME Track"
+              trackName={selectedTrack}
               submittedAt={successData.submittedAt}
               onReset={() => setSuccessData(null)}
             />
           </Card>
         ) : (
           <Card>
-            {/* Header & Program Info */}
+            {/* Section 1: About the Program and Eligibility */}
             <CardHeader>
-              <div className="flex justify-center mb-6">
+              <div className="flex justify-center mb-5">
                 <div className="h-14 w-40 relative">
                   <Image
                     src="/assets/logo/atc-logo.png"
@@ -313,36 +502,59 @@ export default function DigitalStartupRegistrationPage() {
                 </div>
               </div>
 
-              <div className="flex justify-center gap-2 mb-3">
+              <div className="flex flex-wrap justify-center gap-2 mb-3">
                 <Badge variant="cohort">ACTSmart #Cohort3</Badge>
-                <Badge variant="track">{track.badge}</Badge>
+                <Badge variant="green">{selectedTrack}</Badge>
               </div>
 
               <h1 className="text-2xl sm:text-3xl font-bold text-brand-blue text-center mb-3">
                 {track.name}
               </h1>
 
-              <div className="bg-brand-skyLight text-brand-body text-xs sm:text-sm px-4 py-3 rounded-xl border border-brand-line text-center max-w-xl mx-auto mb-6">
-                <strong>Track:</strong> Early-Stage Digital Startups &amp; MSMEs &bull;{" "}
-                <strong>Endorsed by:</strong> MPTC &bull;{" "}
-                <strong>Supported by:</strong> CBRD Fund
+              <div className="bg-brand-skyLight text-brand-body text-xs sm:text-sm px-4 py-2.5 rounded-xl border border-brand-line text-center max-w-xl mx-auto mb-6">
+                <strong>Section 1:</strong> About the Program &amp; Eligibility &bull;{" "}
+                <strong>Endorsed by:</strong> MPTC &bull; <strong>Supported by:</strong> CBRD Fund
               </div>
 
-              {/* Overview & Eligibility Guidelines */}
-              <div className="text-left space-y-4 mb-6">
+              <div className="text-left space-y-4 mb-2">
+                {/* Preparation Checklist (PDF p. 12) */}
+                <div className="bg-gray-50 border border-brand-line rounded-xl p-4 text-xs text-brand-body">
+                  <h3 className="font-bold text-brand-blue uppercase tracking-wider mb-1.5">
+                    Here Is What to Have Ready Before You Start
+                  </h3>
+                  <p className="text-brand-muted mb-2 leading-relaxed">
+                    Gather your business details, team information, and the files or links you will need to share. Having these close by will make the form quicker and easier to finish:
+                  </p>
+                  <ul className="space-y-1 text-brand-muted list-disc list-inside">
+                    <li>
+                      <strong className="text-brand-body">Files &amp; Links:</strong> Latest business pitch deck, Business Model / Lean Canvas, product demo/video/screenshots, and website/app/social pages.
+                    </li>
+                    <li>
+                      <strong className="text-brand-body">Team Details:</strong> Name, designation, working availability, weekly hours, ownership %, Telegram link/ID, and CV for each member (2–4 members).
+                    </li>
+                    <li>
+                      <strong className="text-brand-body">Key Numbers:</strong> Paying customers, active users, tested users, partnerships/pilots, revenue, and funding received.
+                    </li>
+                    <li>
+                      <strong className="text-brand-body">Business Details &amp; References:</strong> Start duration, registration proof (if registered), and contact details for 3 professional references.
+                    </li>
+                  </ul>
+                </div>
+
+                {/* About ACTSmart */}
                 <div className="border-l-4 border-brand-green pl-3.5">
                   <h3 className="text-xs font-bold uppercase tracking-wider text-brand-blue mb-1">
-                    Program Overview &amp; Objective
+                    About the ACTSmart Incubation Program (Year 2 Cohort 3)
                   </h3>
                   <p className="text-sm text-brand-muted leading-relaxed">
-                    The ACTSmart Incubation Program is a specialized initiative endorsed by the Ministry of Post and Telecommunications (MPTC) with support from the CBRD Fund, designed to empower early-stage digital startups and tech-enabled MSMEs with the mentorship, business architecture, proof-of-concept testing, and investor networks needed to scale sustainably.
+                    We are excited to invite passionate and driven entrepreneurs to apply for the ACTSmart Incubation Program Year 2 Cohort 3, designed to support early-stage digital startups and MSMEs in accelerating their business growth. Endorsed by MPTC with support from the CBRD Fund, participants receive structured mentorship, hands-on support, and access to key funding opportunities.
                   </p>
                 </div>
 
-                {/* Eligibility Criteria */}
-                <div className="bg-blue-50/60 border border-blue-200 rounded-xl p-4 text-xs text-brand-body">
+                {/* Eligibility Criteria (PDF pp. 13–14) */}
+                <div className="bg-brand-skyLight/50 border border-brand-line rounded-xl p-4 text-xs text-brand-body">
                   <h4 className="font-bold text-brand-blue uppercase tracking-wider mb-2">
-                    Eligibility Checklist
+                    Eligibility Criteria
                   </h4>
                   <ul className="space-y-1.5 text-brand-muted list-disc list-inside">
                     {track.eligibility.map((item, idx) => (
@@ -351,25 +563,35 @@ export default function DigitalStartupRegistrationPage() {
                       </li>
                     ))}
                   </ul>
+                  <p className="text-[11px] text-brand-muted mt-3 pt-2 border-t border-brand-lineLight">
+                    Applying as a university student with an early business idea?{" "}
+                    <Link href="/form/cohort-3/student" className="text-brand-blue font-semibold hover:underline">
+                      Switch to the Student Startup Form &rarr;
+                    </Link>
+                  </p>
                 </div>
 
-                {/* Ready to Prepare Box */}
-                <div className="bg-amber-50/80 border border-amber-200 rounded-xl p-4 text-xs text-amber-900">
-                  <strong className="font-bold text-amber-800 block mb-1">
-                    What to Have Ready Before You Begin:
-                  </strong>
-                  <ul className="space-y-1 text-amber-900/90 list-disc list-inside">
-                    <li>Pitch deck link (Google Drive / Dropbox, under 20 slides)</li>
-                    <li>Demo URL, product walkthrough video, or test screenshots</li>
-                    <li>Key metrics: paying customers, active users, pilot partnerships, and revenue range</li>
-                    <li>Founding team details: roles, full-time commitment, experience, and Telegram handles</li>
-                  </ul>
+                {/* Key Dates */}
+                <div className="bg-gray-50 border border-brand-line rounded-xl p-4 text-xs text-brand-body">
+                  <h4 className="font-bold text-brand-blue uppercase tracking-wider mb-2">
+                    Key Dates
+                  </h4>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-brand-muted">
+                    {track.dates.map((d, i) => (
+                      <div key={i} className="flex items-start gap-2">
+                        <span className="w-1.5 h-1.5 rounded-full bg-brand-green mt-1.5 shrink-0" aria-hidden="true" />
+                        <span>
+                          <strong className="text-brand-body">{d.label}:</strong> {d.value}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
                 </div>
 
                 {/* Contacts */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
                   {track.contacts.map((c, i) => (
-                    <div key={i} className="bg-white border border-brand-line rounded-xl p-3 text-xs">
+                    <div key={i} className="bg-brand-surface border border-brand-line rounded-xl p-3.5 text-xs">
                       <div className="font-bold text-brand-blue">{c.name}</div>
                       <div className="text-brand-muted mb-1">{c.role}</div>
                       <div className="text-brand-body space-y-0.5">
@@ -389,12 +611,16 @@ export default function DigitalStartupRegistrationPage() {
                           <div>
                             Telegram:{" "}
                             <a
-                              href={c.telegram.startsWith("http") ? c.telegram : `https://t.me/${c.telegram.replace("@", "")}`}
+                              href={
+                                c.telegram.startsWith("http")
+                                  ? c.telegram
+                                  : `https://t.me/${c.telegram.replace("@", "")}`
+                              }
                               target="_blank"
                               rel="noreferrer"
                               className="text-brand-blue hover:underline"
                             >
-                              {c.telegram.startsWith("http") ? "@" + c.telegram.split("/").pop() : c.telegram}
+                              {c.telegram}
                             </a>
                           </div>
                         )}
@@ -407,42 +633,123 @@ export default function DigitalStartupRegistrationPage() {
 
             {/* Registration Form */}
             <form onSubmit={handleSubmit} noValidate>
+              {/* Accessible Honeypot */}
+              <div className="visually-hidden" aria-hidden="true">
+                <label htmlFor="digital-website-hp">Leave this field empty</label>
+                <input
+                  id="digital-website-hp"
+                  name="website_hp"
+                  type="text"
+                  tabIndex={-1}
+                  autoComplete="off"
+                  value={honeypot}
+                  onChange={(e) => setHoneypot(e.target.value)}
+                />
+              </div>
+
               {submitError && (
-                <div className="mb-6 p-4 rounded-xl bg-red-50 border border-red-200 text-sm text-brand-error flex items-center gap-2">
-                  <svg className="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
-                  </svg>
-                  <span>{submitError}</span>
+                <div
+                  ref={errorBannerRef}
+                  tabIndex={-1}
+                  role="alert"
+                  className="mb-6 p-4 rounded-xl bg-red-50 border border-red-200 text-sm text-brand-error focus:outline-none focus:ring-2 focus:ring-brand-error/30"
+                >
+                  <div className="flex items-center gap-2 font-semibold">
+                    <svg className="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+                    </svg>
+                    <span>{submitError}</span>
+                  </div>
+                  {Object.keys(fieldErrors).length > 0 && (
+                    <ul className="mt-2 ml-7 list-disc text-xs space-y-0.5">
+                      {Object.entries(fieldErrors)
+                        .slice(0, 8)
+                        .map(([field, msgs]) => (
+                          <li key={field}>{msgs[0]}</li>
+                        ))}
+                    </ul>
+                  )}
                 </div>
               )}
 
-              {/* Section 2: Business Basics & Screening */}
+              {/* Section 1 Opening: Track Confirmation & How did you hear about ACTSmart? */}
               <SectionGroup
                 step="1"
-                title="Business Basics &amp; Screening"
-                subtitle="General enterprise information and maturity classification"
+                title="Track Confirmation & Discovery"
+                subtitle="Confirm your track and tell us how you heard about ACTSmart"
+              >
+                <FormField asFieldset label="Which track are you applying for?" required>
+                  <RadioGroup
+                    name="selectedTrack"
+                    layout="cards"
+                    value={selectedTrack}
+                    onChange={(val) =>
+                      setSelectedTrack(val as "Digital Startup Track" | "Non-Digital-MSME Track")
+                    }
+                    options={DIGITAL_TRACK_CHOICES}
+                  />
+                </FormField>
+
+                <FormField
+                  asFieldset
+                  label="Before we kick things off, how did you hear about ACTSmart?"
+                  optional
+                  description="Select all that apply."
+                >
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-1 bg-gray-50/70 border border-brand-line rounded-xl p-3.5">
+                    {HEAR_CHANNELS.map((channel) => (
+                      <Checkbox
+                        key={channel}
+                        label={channel === "Other" ? "Other (please specify)" : channel}
+                        checked={hearAbout.includes(channel)}
+                        onChange={() => toggleHearChannel(channel)}
+                      />
+                    ))}
+                  </div>
+                  {hearAbout.includes("Other") && (
+                    <Input
+                      className="mt-2"
+                      placeholder="Please specify how you heard about ACTSmart..."
+                      value={hearAboutOther}
+                      onChange={(e) => setHearAboutOther(e.target.value)}
+                    />
+                  )}
+                </FormField>
+              </SectionGroup>
+
+              {/* Section 2: Business Basics and Screening (PDF pp. 15–17) */}
+              <SectionGroup
+                step="2"
+                title="Business Basics and Screening"
+                subtitle="Business identity, development stage, legal registration, leadership, and target market"
               >
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <FormField
-                    label="A1. Digital Startup or MSME Name"
+                    label="A1. Digital startup or MSME name"
+                    htmlFor="dig-businessName"
                     required
-                    error={fieldErrors["businessName"]?.[0]}
+                    error={getError("businessName")}
                   >
                     <Input
+                      id="dig-businessName"
                       placeholder="e.g. SmartPay Cambodia"
                       value={businessName}
+                      hasError={Boolean(getError("businessName"))}
                       onChange={(e) => setBusinessName(e.target.value)}
                     />
                   </FormField>
 
                   <FormField
-                    label="A2. Primary Industry Sector"
+                    label="A2. Which industry best describes your business?"
+                    htmlFor="dig-industry"
                     required
-                    error={fieldErrors["industry"]?.[0]}
+                    error={getError("industry") || getError("industryOther")}
                   >
                     <Select
+                      id="dig-industry"
                       options={DIGITAL_STARTUP_INDUSTRIES}
                       value={industry}
+                      hasError={Boolean(getError("industry"))}
                       onChange={(e) => setIndustry(e.target.value)}
                       placeholder="Select industry..."
                     />
@@ -451,369 +758,714 @@ export default function DigitalStartupRegistrationPage() {
                         className="mt-2"
                         placeholder="Please specify industry..."
                         value={industryOther}
+                        hasError={Boolean(getError("industryOther"))}
                         onChange={(e) => setIndustryOther(e.target.value)}
                       />
                     )}
                   </FormField>
                 </div>
 
+                {/* Startup Development Stages + Figure 5 */}
                 <FormField
-                  label="A3. Which category best describes your organization?"
+                  asFieldset
+                  label="Based on the Startup Development Stages, which stage best describes your business?"
                   required
-                  description="Note: Early ideas without an MVP are not eligible for this track (please apply to Student Startup instead)."
-                  error={fieldErrors["category"]?.[0]}
+                  description="Please refer to Figure 5 below, then select the stage that best fits your business."
+                  error={getError("startupStage")}
                 >
-                  <Select
-                    options={[
-                      {
-                        value: "Start-up (MVP built, testing early users/customers)",
-                        label: "Start-up: Built a prototype or MVP, early operations & testing business model",
-                      },
-                      {
-                        value: "Micro enterprise (1-10 employees, regular operations)",
-                        label: "Micro enterprise: Registered business with 1–10 employees and regular operations",
-                      },
-                      {
-                        value: "Small enterprise (11-50 employees)",
-                        label: "Small enterprise: Registered business with 11–50 employees",
-                      },
-                      {
-                        value: "Medium enterprise (51-100 employees)",
-                        label: "Medium enterprise: Registered business with 51–100 employees",
-                      },
-                      {
-                        value: "Ideation stage (Not eligible)",
-                        label: "Ideation stage (No prototype yet - Ineligible for this track)",
-                      },
-                    ]}
-                    value={category}
-                    onChange={(e) => setCategory(e.target.value)}
-                    placeholder="Select category..."
+                  <RadioGroup
+                    name="startupStage"
+                    layout="horizontal"
+                    options={[...STARTUP_DEVELOPMENT_STAGES]}
+                    value={startupStage}
+                    hasError={Boolean(getError("startupStage"))}
+                    onChange={setStartupStage}
                   />
-                  {category.includes("Ideation stage") && (
-                    <p className="text-xs text-brand-error mt-2 font-medium bg-red-50 p-2.5 rounded-lg border border-red-200">
-                      Ideation stage ventures are not eligible for the Digital Startup track. You are welcome to apply to the{" "}
+
+                  {startupStage === "Ideation" && (
+                    <div className="mt-2.5 text-xs text-brand-error bg-red-50 border border-red-200 rounded-lg p-3">
+                      Ideation-stage ventures are not eligible for the Digital Startup / MSME track. If you are a university student with an idea, please apply through the{" "}
                       <Link href="/form/cohort-3/student" className="underline font-bold">
-                        Student Startup track
+                        Student Startup Track
                       </Link>{" "}
                       instead.
-                    </p>
+                    </div>
                   )}
+
+                  <StartupStageReference
+                    selectedStage={startupStage}
+                    onSelectStage={(stage) => setStartupStage(stage)}
+                  />
                 </FormField>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <FormField
                     label="A4. When did you start working on this business?"
+                    htmlFor="dig-duration"
                     required
-                    description="Month and Year (eligibility requires 6 months of work or an MVP)"
-                    error={fieldErrors["startDate"]?.[0]}
+                    error={getError("businessDuration")}
                   >
-                    <Input
-                      placeholder="e.g. March 2025"
-                      value={startDate}
-                      onChange={(e) => setStartDate(e.target.value)}
+                    <Select
+                      id="dig-duration"
+                      options={BUSINESS_DURATION_OPTIONS}
+                      value={businessDuration}
+                      hasError={Boolean(getError("businessDuration"))}
+                      onChange={(e) => setBusinessDuration(e.target.value)}
+                      placeholder="Select duration..."
                     />
                   </FormField>
 
                   <FormField
                     label="A5. Is your business legally registered?"
+                    htmlFor="dig-regStatus"
                     required
-                    description="Indicates funding and partnership readiness"
-                    error={fieldErrors["registrationStatus"]?.[0]}
+                    error={getError("registrationStatus") || getError("registrationDetail")}
                   >
                     <Select
-                      options={[
-                        "Registered (Sole Proprietorship / Partnership / LLC)",
-                        "Registration in progress",
-                        "Not registered yet",
-                      ]}
+                      id="dig-regStatus"
+                      options={LEGAL_REGISTRATION_OPTIONS}
                       value={registrationStatus}
+                      hasError={Boolean(getError("registrationStatus"))}
                       onChange={(e) => setRegistrationStatus(e.target.value)}
                       placeholder="Select status..."
                     />
                     {registrationStatus.startsWith("Registered") && (
                       <Input
                         className="mt-2"
-                        placeholder="Enter registration type and year (e.g. MOC LLC 2024)"
+                        placeholder="Enter registration type and year (e.g. MOC LLC, 2024)"
                         value={registrationDetail}
+                        hasError={Boolean(getError("registrationDetail"))}
                         onChange={(e) => setRegistrationDetail(e.target.value)}
                       />
                     )}
                   </FormField>
                 </div>
 
+                {registrationStatus && registrationStatus !== "Not registered yet" && (
+                  <FormField
+                    label="Registration Proof"
+                    optional
+                    description="If your business is legally registered, upload a copy of your business registration certificate. If your registration is still being processed, upload the application receipt or supporting document as proof. Ignore this if you have not yet registered."
+                    error={getError("registrationProofLink")}
+                  >
+                    <FileUpload
+                      name="registrationProof"
+                      file={registrationProofFile}
+                      onFileChange={setRegistrationProofFile}
+                      fallbackUrl={registrationProofLink}
+                      onFallbackUrlChange={setRegistrationProofLink}
+                      accept=".pdf,.png,.jpg,.jpeg,.doc,.docx"
+                      acceptHint="PDF, PNG, JPG, or DOC/DOCX (max 10 MB)"
+                    />
+                  </FormField>
+                )}
+
                 <FormField
-                  label="A6. Website, App, Facebook Page or Online Link"
+                  asFieldset
+                  label="Who is the founder(s) of this business?"
                   required
-                  error={fieldErrors["onlineLink"]?.[0]}
+                  error={getError("founderStructure")}
                 >
-                  <Input
-                    type="url"
-                    placeholder="https://..."
-                    value={onlineLink}
-                    onChange={(e) => setOnlineLink(e.target.value)}
+                  <RadioGroup
+                    name="founderStructure"
+                    layout="horizontal"
+                    options={FOUNDER_STRUCTURE_OPTIONS}
+                    value={founderStructure}
+                    hasError={Boolean(getError("founderStructure"))}
+                    onChange={setFounderStructure}
+                  />
+                </FormField>
+
+                {/* Primary Business Leader (1 main contact) */}
+                <div className="bg-brand-skyLight/30 p-4 rounded-xl border border-brand-line mb-5">
+                  <div className="mb-3">
+                    <span className="text-sm font-bold text-brand-blue block">
+                      Who is the primary person responsible for leading the business?{" "}
+                      <span className="text-brand-error" aria-hidden="true">*</span>
+                    </span>
+                    <p className="text-xs text-brand-muted mt-0.5">
+                      1 assigned person only as the main contact person. Please provide full name, designation, email, phone number, and Telegram.
+                    </p>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <FormField
+                      label="Full Name"
+                      htmlFor="dig-leadName"
+                      required
+                      error={getError("leadContactName")}
+                      className="mb-3"
+                    >
+                      <Input
+                        id="dig-leadName"
+                        autoComplete="name"
+                        placeholder="e.g. Serey Vathanak"
+                        value={leadContactName}
+                        hasError={Boolean(getError("leadContactName"))}
+                        onChange={(e) => setLeadContactName(e.target.value)}
+                      />
+                    </FormField>
+                    <FormField
+                      label="Designation"
+                      htmlFor="dig-leadDesignation"
+                      required
+                      error={getError("leadContactDesignation")}
+                      className="mb-3"
+                    >
+                      <Input
+                        id="dig-leadDesignation"
+                        placeholder="e.g. Founder & CEO"
+                        value={leadContactDesignation}
+                        hasError={Boolean(getError("leadContactDesignation"))}
+                        onChange={(e) => setLeadContactDesignation(e.target.value)}
+                      />
+                    </FormField>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <FormField
+                      label="Email"
+                      htmlFor="dig-leadEmail"
+                      required
+                      error={getError("leadContactEmail")}
+                      className="mb-1"
+                    >
+                      <Input
+                        id="dig-leadEmail"
+                        type="email"
+                        autoComplete="email"
+                        autoCorrect="off"
+                        autoCapitalize="none"
+                        spellCheck={false}
+                        placeholder="founder@company.com"
+                        value={leadContactEmail}
+                        hasError={Boolean(getError("leadContactEmail"))}
+                        onChange={(e) => setLeadContactEmail(e.target.value)}
+                      />
+                    </FormField>
+                    <FormField
+                      label="Phone Number"
+                      htmlFor="dig-leadPhone"
+                      required
+                      error={getError("leadContactPhone")}
+                      className="mb-1"
+                    >
+                      <Input
+                        id="dig-leadPhone"
+                        type="tel"
+                        autoComplete="tel"
+                        placeholder="e.g. 012 888 999"
+                        value={leadContactPhone}
+                        hasError={Boolean(getError("leadContactPhone"))}
+                        onChange={(e) => setLeadContactPhone(e.target.value)}
+                      />
+                    </FormField>
+                    <FormField
+                      label="Telegram"
+                      htmlFor="dig-leadTelegram"
+                      required
+                      error={getError("leadContactTelegram")}
+                      className="mb-1"
+                    >
+                      <Input
+                        id="dig-leadTelegram"
+                        autoCorrect="off"
+                        autoCapitalize="none"
+                        spellCheck={false}
+                        placeholder="https://t.me/username or @handle"
+                        value={leadContactTelegram}
+                        hasError={Boolean(getError("leadContactTelegram"))}
+                        onChange={(e) => setLeadContactTelegram(e.target.value)}
+                      />
+                    </FormField>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <FormField
+                    label="Where is your business currently operating or planning to operate?"
+                    htmlFor="dig-opLocation"
+                    required
+                    error={getError("operatingLocation") || getError("operatingLocationOther")}
+                  >
+                    <Select
+                      id="dig-opLocation"
+                      options={OPERATING_LOCATION_OPTIONS}
+                      value={operatingLocation}
+                      hasError={Boolean(getError("operatingLocation"))}
+                      onChange={(e) => setOperatingLocation(e.target.value)}
+                      placeholder="Select location..."
+                    />
+                    {operatingLocation === "Other" && (
+                      <Input
+                        className="mt-2"
+                        placeholder="Please specify location..."
+                        value={operatingLocationOther}
+                        hasError={Boolean(getError("operatingLocationOther"))}
+                        onChange={(e) => setOperatingLocationOther(e.target.value)}
+                      />
+                    )}
+                  </FormField>
+
+                  <FormField
+                    label="Which market are you primarily targeting?"
+                    htmlFor="dig-targetMarket"
+                    required
+                    error={getError("targetMarket") || getError("targetMarketOther")}
+                  >
+                    <Select
+                      id="dig-targetMarket"
+                      options={TARGET_MARKET_OPTIONS}
+                      value={targetMarket}
+                      hasError={Boolean(getError("targetMarket"))}
+                      onChange={(e) => setTargetMarket(e.target.value)}
+                      placeholder="Select target market..."
+                    />
+                    {targetMarket === "Other" && (
+                      <Input
+                        className="mt-2"
+                        placeholder="Please specify target market..."
+                        value={targetMarketOther}
+                        hasError={Boolean(getError("targetMarketOther"))}
+                        onChange={(e) => setTargetMarketOther(e.target.value)}
+                      />
+                    )}
+                  </FormField>
+                </div>
+              </SectionGroup>
+
+              {/* Section 3: Team & Contact Information (PDF pp. 17–23) */}
+              <SectionGroup
+                step="3"
+                title="Team & Contact Information"
+                subtitle="Registered team members (2 to 4 members), working availability, ownership, and CVs"
+              >
+                <FormField
+                  label="E1. Current team size, including founders"
+                  htmlFor="dig-teamSize"
+                  required
+                  description="Each team must consist of a minimum of 2 and a maximum of 4 registered members."
+                  error={getError("teamSize")}
+                >
+                  <Select
+                    id="dig-teamSize"
+                    options={[
+                      { value: "2", label: "2 members" },
+                      { value: "3", label: "3 members" },
+                      { value: "4", label: "4 members" },
+                    ]}
+                    value={String(teamSize)}
+                    onChange={(e) => handleTeamSizeChange(Number(e.target.value))}
+                  />
+                </FormField>
+
+                <div className="bg-brand-skyLight/40 border border-brand-line rounded-xl p-4 mb-6">
+                  <p className="text-xs text-brand-body leading-relaxed mb-2 font-medium">
+                    By applying to this program, my team members and I commit to fully participating in the program according to the proposed timeline. I understand that each team must consist of a minimum of two and a maximum of four registered members.
+                  </p>
+                  <Checkbox
+                    label="Yes, I understand. And I will provide the details of the team members information."
+                    checked={teamCommitmentConfirmed}
+                    onChange={(e) => setTeamCommitmentConfirmed(e.target.checked)}
+                    hasError={Boolean(getError("teamCommitmentConfirmed"))}
+                  />
+                  {getError("teamCommitmentConfirmed") && (
+                    <p role="alert" className="text-xs font-medium text-brand-error mt-1">
+                      {getError("teamCommitmentConfirmed")}
+                    </p>
+                  )}
+                </div>
+
+                {getError("teamMembers") && (
+                  <p role="alert" className="text-xs font-medium text-brand-error mb-4">
+                    {getError("teamMembers")}
+                  </p>
+                )}
+
+                {/* Dynamic Team Member Cards (Team Member 1 to teamSize) */}
+                <div className="space-y-6 mb-6">
+                  {teamMembers.map((member, idx) => (
+                    <div
+                      key={idx}
+                      className="p-5 rounded-xl bg-gray-50/80 border border-brand-line space-y-3"
+                    >
+                      <div className="flex items-center justify-between border-b border-brand-lineLight pb-2.5 mb-2">
+                        <span className="inline-flex items-center px-3 py-1 rounded-full bg-brand-blue text-white text-xs font-bold">
+                          Team Member {idx + 1}
+                        </span>
+                        <span className="text-xs text-brand-muted">
+                          {idx === 0 ? "Primary Member / Founder" : `Member ${idx + 1} of ${teamSize}`}
+                        </span>
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <FormField label={`Team Member ${idx + 1}: Full Name`} required className="mb-2">
+                          <Input
+                            placeholder="Full Name"
+                            value={member.fullName}
+                            onChange={(e) => updateTeamMember(idx, "fullName", e.target.value)}
+                          />
+                        </FormField>
+                        <FormField label={`Team Member ${idx + 1}: Gender`} required className="mb-2">
+                          <Select
+                            options={MEMBER_GENDER_OPTIONS}
+                            value={member.gender}
+                            onChange={(e) => updateTeamMember(idx, "gender", e.target.value)}
+                            placeholder="Select gender..."
+                          />
+                        </FormField>
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <FormField label={`Team Member ${idx + 1}: Designation`} required className="mb-2">
+                          <Input
+                            placeholder="e.g. CEO, CTO, Product Manager"
+                            value={member.designation}
+                            onChange={(e) => updateTeamMember(idx, "designation", e.target.value)}
+                          />
+                        </FormField>
+                        <FormField label={`Team Member ${idx + 1}: Role Status`} required className="mb-2">
+                          <Select
+                            options={MEMBER_ROLE_STATUS_OPTIONS}
+                            value={member.roleStatus}
+                            onChange={(e) => updateTeamMember(idx, "roleStatus", e.target.value)}
+                            placeholder="Select role status..."
+                          />
+                        </FormField>
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <FormField label={`Team Member ${idx + 1}: Working Availability`} required className="mb-2">
+                          <Select
+                            options={MEMBER_AVAILABILITY_OPTIONS}
+                            value={member.workingAvailability}
+                            onChange={(e) =>
+                              updateTeamMember(idx, "workingAvailability", e.target.value)
+                            }
+                            placeholder="Select availability..."
+                          />
+                        </FormField>
+                        <FormField
+                          label={`Team Member ${idx + 1}: Hours per week dedicated to the business`}
+                          required
+                          className="mb-2"
+                        >
+                          <Select
+                            options={MEMBER_WEEKLY_HOURS_OPTIONS}
+                            value={member.weeklyHours}
+                            onChange={(e) => updateTeamMember(idx, "weeklyHours", e.target.value)}
+                            placeholder="Select hours per week..."
+                          />
+                        </FormField>
+                      </div>
+
+                      <FormField
+                        label={`Team Member ${idx + 1}: Is the person getting paid?`}
+                        required
+                        className="mb-2"
+                      >
+                        <Select
+                          options={MEMBER_PAID_OPTIONS}
+                          value={member.isGettingPaid}
+                          onChange={(e) => updateTeamMember(idx, "isGettingPaid", e.target.value)}
+                          placeholder="Select..."
+                        />
+                      </FormField>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                        <FormField label={`Team Member ${idx + 1}: Email`} required className="mb-2">
+                          <Input
+                            type="email"
+                            autoCorrect="off"
+                            autoCapitalize="none"
+                            spellCheck={false}
+                            placeholder="member@company.com"
+                            value={member.email}
+                            onChange={(e) => updateTeamMember(idx, "email", e.target.value)}
+                          />
+                        </FormField>
+                        <FormField label={`Team Member ${idx + 1}: Phone Number`} required className="mb-2">
+                          <Input
+                            type="tel"
+                            placeholder="e.g. 012 345 678"
+                            value={member.phone}
+                            onChange={(e) => updateTeamMember(idx, "phone", e.target.value)}
+                          />
+                        </FormField>
+                        <FormField
+                          label={`Team Member ${idx + 1}: Personal Telegram Link or ID`}
+                          required
+                          className="mb-2"
+                        >
+                          <Input
+                            autoCorrect="off"
+                            autoCapitalize="none"
+                            spellCheck={false}
+                            placeholder="https://t.me/username or @handle"
+                            value={member.telegram}
+                            onChange={(e) => updateTeamMember(idx, "telegram", e.target.value)}
+                          />
+                        </FormField>
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <FormField
+                          label={`Team Member ${idx + 1}: Form of investment committed so far`}
+                          required
+                          className="mb-2"
+                        >
+                          <Select
+                            options={MEMBER_INVESTMENT_FORM_OPTIONS}
+                            value={member.investmentForm}
+                            onChange={(e) => updateTeamMember(idx, "investmentForm", e.target.value)}
+                            placeholder="Select investment form..."
+                          />
+                        </FormField>
+
+                        <FormField
+                          label={`Team Member ${idx + 1}: Percentage of business owned`}
+                          required
+                          description="If ownership is not yet determined, enter N/A. If not a founder/shareholder, enter 0%."
+                          className="mb-2"
+                        >
+                          <Input
+                            placeholder="e.g. 50%, 0%, or N/A"
+                            value={member.ownershipPercentage}
+                            onChange={(e) =>
+                              updateTeamMember(idx, "ownershipPercentage", e.target.value)
+                            }
+                          />
+                        </FormField>
+                      </div>
+
+                      <FormField
+                        label={`Team Member ${idx + 1}: CV Upload`}
+                        optional
+                        description="Upload CV / resume in PDF or DOC/DOCX format."
+                        className="mb-0"
+                      >
+                        <FileUpload
+                          name={`memberCv_${idx + 1}`}
+                          file={member.cvFile}
+                          onFileChange={(f) => updateTeamMember(idx, "cvFile", f)}
+                          fallbackUrl={member.cvLink}
+                          onFallbackUrlChange={(url) => updateTeamMember(idx, "cvLink", url)}
+                          accept=".pdf,.doc,.docx"
+                          acceptHint="PDF or DOC/DOCX (max 10 MB)"
+                        />
+                      </FormField>
+                    </div>
+                  ))}
+                </div>
+
+                <FormField
+                  label="E4. What skills or roles is your team missing?"
+                  htmlFor="dig-missingSkills"
+                  required
+                  description="Helps us match mentors and workshops to your real gaps."
+                  maxWords={75}
+                  currentWords={countWords(missingSkills)}
+                  error={getError("missingSkills")}
+                >
+                  <Textarea
+                    id="dig-missingSkills"
+                    rows={2}
+                    placeholder="e.g. B2B enterprise sales, mobile backend architecture, legal compliance..."
+                    value={missingSkills}
+                    hasError={Boolean(getError("missingSkills"))}
+                    onChange={(e) => setMissingSkills(e.target.value)}
                   />
                 </FormField>
               </SectionGroup>
 
-              {/* Section 3: Contact Information */}
+              {/* Section 4: Your Solution (PDF pp. 23–25) */}
               <SectionGroup
-                step="2"
-                title="Founder &amp; Contact Details"
-                subtitle="Primary and secondary contact persons for program communications"
-              >
-                <div className="bg-brand-skyLight/30 p-4 rounded-xl border border-brand-line mb-4">
-                  <span className="text-xs font-bold text-brand-blue uppercase tracking-wider block mb-3">
-                    Main Contact Person
-                  </span>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    <FormField label="Full Name" required error={fieldErrors["mainContactName"]?.[0]}>
-                      <Input
-                        placeholder="e.g. Serey Vathanak"
-                        value={mainContactName}
-                        onChange={(e) => setMainContactName(e.target.value)}
-                      />
-                    </FormField>
-
-                    <FormField label="Email Address" required error={fieldErrors["mainContactEmail"]?.[0]}>
-                      <Input
-                        type="email"
-                        placeholder="vathanak@example.com"
-                        value={mainContactEmail}
-                        onChange={(e) => setMainContactEmail(e.target.value)}
-                      />
-                    </FormField>
-                  </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    <FormField label="Phone Number" required error={fieldErrors["mainContactPhone"]?.[0]}>
-                      <Input
-                        placeholder="012 888 999"
-                        value={mainContactPhone}
-                        onChange={(e) => setMainContactPhone(e.target.value)}
-                      />
-                    </FormField>
-
-                    <FormField
-                      label="Telegram Account Link or Username"
-                      required
-                      error={fieldErrors["mainContactTelegram"]?.[0]}
-                    >
-                      <Input
-                        placeholder="https://t.me/username or @username"
-                        value={mainContactTelegram}
-                        onChange={(e) => setMainContactTelegram(e.target.value)}
-                      />
-                    </FormField>
-                  </div>
-                </div>
-
-                <div className="bg-gray-50/70 p-4 rounded-xl border border-brand-line">
-                  <span className="text-xs font-bold text-brand-muted uppercase tracking-wider block mb-3">
-                    Secondary Contact Person (Optional)
-                  </span>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    <FormField label="Full Name" optional>
-                      <Input
-                        placeholder="Second contact name"
-                        value={secondContactName}
-                        onChange={(e) => setSecondContactName(e.target.value)}
-                      />
-                    </FormField>
-
-                    <FormField label="Email Address" optional>
-                      <Input
-                        type="email"
-                        placeholder="colleague@example.com"
-                        value={secondContactEmail}
-                        onChange={(e) => setSecondContactEmail(e.target.value)}
-                      />
-                    </FormField>
-                  </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    <FormField label="Phone Number" optional>
-                      <Input
-                        placeholder="Phone number"
-                        value={secondContactPhone}
-                        onChange={(e) => setSecondContactPhone(e.target.value)}
-                      />
-                    </FormField>
-
-                    <FormField label="Telegram Account" optional>
-                      <Input
-                        placeholder="Telegram handle"
-                        value={secondContactTelegram}
-                        onChange={(e) => setSecondContactTelegram(e.target.value)}
-                      />
-                    </FormField>
-                  </div>
-                </div>
-              </SectionGroup>
-
-              {/* Section 4: Your Solution */}
-              <SectionGroup
-                step="3"
-                title="Your Solution &amp; Market"
-                subtitle="Explain what product/service you provide and why it is differentiated"
+                step="4"
+                title="Your Solution"
+                subtitle="Tell us about your solution, the problem it solves, and your proof that it works. Include research or statistics where possible."
               >
                 <FormField
                   label="C1. Describe your business in one paragraph"
+                  htmlFor="dig-bizDesc"
                   required
-                  maxWords={150}
+                  maxWords={100}
                   currentWords={countWords(businessDescription)}
-                  error={fieldErrors["businessDescription"]?.[0]}
+                  error={getError("businessDescription")}
                 >
                   <Textarea
+                    id="dig-bizDesc"
                     rows={3}
-                    placeholder="Core mission, target market, and value provided..."
+                    placeholder="Concise overview of your business, mission, and value..."
                     value={businessDescription}
+                    hasError={Boolean(getError("businessDescription"))}
                     onChange={(e) => setBusinessDescription(e.target.value)}
                   />
                 </FormField>
 
                 <FormField
                   label="C2. What problems or pain points does your business address?"
+                  htmlFor="dig-problem"
                   required
-                  maxWords={150}
+                  maxWords={100}
                   currentWords={countWords(problemStatement)}
-                  error={fieldErrors["problemStatement"]?.[0]}
+                  error={getError("problemStatement")}
                 >
                   <Textarea
+                    id="dig-problem"
                     rows={3}
-                    placeholder="Clear description of the pain point and why it matters..."
+                    placeholder="Specific customer pain points and why they matter..."
                     value={problemStatement}
+                    hasError={Boolean(getError("problemStatement"))}
                     onChange={(e) => setProblemStatement(e.target.value)}
                   />
                 </FormField>
 
                 <FormField
                   label="C3. What product or service do you offer?"
+                  htmlFor="dig-product"
                   required
-                  maxWords={150}
+                  maxWords={100}
                   currentWords={countWords(productService)}
-                  error={fieldErrors["productService"]?.[0]}
+                  error={getError("productService")}
                 >
                   <Textarea
+                    id="dig-product"
                     rows={3}
-                    placeholder="Details of your core product, features, or digital offering..."
+                    placeholder="Core features and how customers use your product or service..."
                     value={productService}
+                    hasError={Boolean(getError("productService"))}
                     onChange={(e) => setProductService(e.target.value)}
                   />
                 </FormField>
 
                 <FormField
-                  label="C4. How does digital technology play a role in your product or service?"
+                  label="C7. Who are your target customers?"
+                  htmlFor="dig-targetCustomers"
                   required
-                  description="ACTSmart focuses on digital ventures. Detail your software, digital platform, mobile app, or automation architecture."
                   maxWords={100}
-                  currentWords={countWords(digitalRole)}
-                  error={fieldErrors["digitalRole"]?.[0]}
+                  currentWords={countWords(targetCustomers)}
+                  error={getError("targetCustomers")}
                 >
                   <Textarea
+                    id="dig-targetCustomers"
                     rows={2}
-                    placeholder="e.g. mobile app on iOS/Android, cloud backend, AI algorithms..."
+                    placeholder="Customer segments, demographics, or business verticals..."
+                    value={targetCustomers}
+                    hasError={Boolean(getError("targetCustomers"))}
+                    onChange={(e) => setTargetCustomers(e.target.value)}
+                  />
+                </FormField>
+
+                <FormField
+                  label="C4. How does digital technology play a role in your product or service?"
+                  htmlFor="dig-digitalRole"
+                  required
+                  maxWords={100}
+                  currentWords={countWords(digitalRole)}
+                  error={getError("digitalRole")}
+                >
+                  <Textarea
+                    id="dig-digitalRole"
+                    rows={2}
+                    placeholder="How technology powers delivery, operations, or customer experience..."
                     value={digitalRole}
+                    hasError={Boolean(getError("digitalRole"))}
                     onChange={(e) => setDigitalRole(e.target.value)}
                   />
                 </FormField>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <FormField label="C5. Current Product Stage" required error={fieldErrors["productStage"]?.[0]}>
-                    <Select
-                      options={[
-                        "Prototype in development",
-                        "MVP built and being tested",
-                        "Launched, with early customers",
-                        "Generating regular revenue",
-                      ]}
-                      value={productStage}
-                      onChange={(e) => setProductStage(e.target.value)}
-                      placeholder="Select stage..."
-                    />
-                  </FormField>
-
-                  <FormField
-                    label="C6. Link to Demo, Product Video or Screenshots"
-                    required
-                    description="Proof of functionality (Loom video, YouTube unlisted, Figma prototype, or live app)"
-                    error={fieldErrors["demoUrl"]?.[0]}
-                  >
+                <FormField
+                  asFieldset
+                  label="What technology does your solution currently use or plan to use?"
+                  required
+                  description="Select all that apply."
+                  error={getError("technologiesUsed") || getError("technologiesOther")}
+                >
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-1 bg-gray-50/70 border border-brand-line rounded-xl p-3.5">
+                    {SOLUTION_TECHNOLOGIES.map((tech) => (
+                      <Checkbox
+                        key={tech}
+                        label={tech}
+                        checked={technologiesUsed.includes(tech)}
+                        onChange={() => toggleTechnology(tech)}
+                      />
+                    ))}
+                  </div>
+                  {technologiesUsed.includes("Other") && (
                     <Input
-                      type="url"
-                      placeholder="https://..."
-                      value={demoUrl}
-                      onChange={(e) => setDemoUrl(e.target.value)}
+                      className="mt-2"
+                      placeholder="Please specify other technology..."
+                      value={technologiesOther}
+                      hasError={Boolean(getError("technologiesOther"))}
+                      onChange={(e) => setTechnologiesOther(e.target.value)}
                     />
-                  </FormField>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <FormField
-                    label="C7. Target Customers"
-                    required
-                    maxWords={100}
-                    currentWords={countWords(targetCustomers)}
-                    error={fieldErrors["targetCustomers"]?.[0]}
-                  >
-                    <Textarea
-                      rows={2}
-                      placeholder="Who pays for your product? (B2B, B2C, demographics)..."
-                      value={targetCustomers}
-                      onChange={(e) => setTargetCustomers(e.target.value)}
-                    />
-                  </FormField>
-
-                  <FormField
-                    label="C8. Market Size &amp; Validation"
-                    optional
-                    maxWords={100}
-                    currentWords={countWords(marketSize)}
-                  >
-                    <Textarea
-                      rows={2}
-                      placeholder="Estimated TAM / SAM / SOM in Cambodia or region..."
-                      value={marketSize}
-                      onChange={(e) => setMarketSize(e.target.value)}
-                    />
-                  </FormField>
-                </div>
+                  )}
+                </FormField>
 
                 <FormField
-                  label="C9. Competitors &amp; Differentiation"
-                  required
-                  description="Who are your main alternatives, and why do customers choose you over them?"
+                  label="C8. How big is your market, and how do you know?"
+                  htmlFor="dig-marketSize"
+                  optional
+                  description="Include supporting research, statistics, or market estimates where possible."
                   maxWords={100}
-                  currentWords={countWords(competitorsDiff)}
-                  error={fieldErrors["competitorsDiff"]?.[0]}
+                  currentWords={countWords(marketSize)}
+                  error={getError("marketSize")}
                 >
                   <Textarea
+                    id="dig-marketSize"
                     rows={2}
-                    placeholder="Key competitors and your unique competitive moat..."
+                    placeholder="Market sizing and research sources..."
+                    value={marketSize}
+                    hasError={Boolean(getError("marketSize"))}
+                    onChange={(e) => setMarketSize(e.target.value)}
+                  />
+                </FormField>
+
+                <FormField
+                  label="C9. Who are your main competitors or alternatives, and how are you different?"
+                  htmlFor="dig-competitors"
+                  required
+                  maxWords={100}
+                  currentWords={countWords(competitorsDiff)}
+                  error={getError("competitorsDiff")}
+                >
+                  <Textarea
+                    id="dig-competitors"
+                    rows={2}
+                    placeholder="Named competitors/alternatives and your clear differentiation..."
                     value={competitorsDiff}
+                    hasError={Boolean(getError("competitorsDiff"))}
                     onChange={(e) => setCompetitorsDiff(e.target.value)}
                   />
                 </FormField>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <FormField
-                    label="C10. Revenue Model"
+                    label="C10. How do you make money? What is your revenue model?"
+                    htmlFor="dig-revenueModel"
                     required
                     maxWords={100}
                     currentWords={countWords(revenueModel)}
-                    error={fieldErrors["revenueModel"]?.[0]}
+                    error={getError("revenueModel")}
                   >
                     <Textarea
+                      id="dig-revenueModel"
                       rows={2}
-                      placeholder="Subscription, transaction fees, licensing, direct sales..."
+                      placeholder="Subscriptions, transaction fees, licensing, direct sales..."
                       value={revenueModel}
+                      hasError={Boolean(getError("revenueModel"))}
                       onChange={(e) => setRevenueModel(e.target.value)}
                     />
                   </FormField>
 
-                  <FormField label="C11. Pricing Structure" optional>
+                  <FormField
+                    label="C11. What do you charge, and who pays?"
+                    htmlFor="dig-pricing"
+                    optional
+                  >
                     <Input
-                      placeholder="e.g. $10/month per user or 2% transaction fee"
+                      id="dig-pricing"
+                      placeholder="e.g. $29/month paid by SMEs, or 3% commission per order"
                       value={pricingDetails}
                       onChange={(e) => setPricingDetails(e.target.value)}
                     />
@@ -821,502 +1473,782 @@ export default function DigitalStartupRegistrationPage() {
                 </div>
               </SectionGroup>
 
-              {/* Section 5: Traction and Validation */}
+              {/* Section 5: Business Traction and Validation (PDF p. 25) */}
               <SectionGroup
-                step="4"
-                title="Traction &amp; Validation"
-                subtitle="Concrete milestones, user metrics, and business performance to date"
+                step="5"
+                title="Business Traction and Validation"
+                subtitle="Customer evidence, sales milestones, and measurable metrics to date"
               >
                 <FormField
-                  label="D1. Describe your traction so far"
+                  label="What evidence do you have that customers need or are willing to pay for your solution?"
+                  htmlFor="dig-customerEvidence"
                   required
-                  description="Include sales, active users, pilot agreements, or customer feedback."
-                  maxWords={150}
-                  currentWords={countWords(tractionDescription)}
-                  error={fieldErrors["tractionDescription"]?.[0]}
+                  maxWords={100}
+                  currentWords={countWords(customerNeedEvidence)}
+                  error={getError("customerNeedEvidence")}
                 >
                   <Textarea
+                    id="dig-customerEvidence"
                     rows={3}
-                    placeholder="Milestones achieved since inception..."
+                    placeholder="Customer interviews, letters of intent, pilot feedback, repeat orders..."
+                    value={customerNeedEvidence}
+                    hasError={Boolean(getError("customerNeedEvidence"))}
+                    onChange={(e) => setCustomerNeedEvidence(e.target.value)}
+                  />
+                </FormField>
+
+                <FormField
+                  asFieldset
+                  label="D1. Have you made your first sale?"
+                  required
+                  error={getError("firstSaleStatus")}
+                >
+                  <RadioGroup
+                    name="firstSaleStatus"
+                    options={FIRST_SALE_OPTIONS}
+                    value={firstSaleStatus}
+                    hasError={Boolean(getError("firstSaleStatus"))}
+                    onChange={setFirstSaleStatus}
+                  />
+                </FormField>
+
+                <FormField
+                  label="If you have made the first sale or more, please describe your traction so far"
+                  htmlFor="dig-tractionDesc"
+                  required={firstSaleStatus.startsWith("Yes")}
+                  optional={!firstSaleStatus.startsWith("Yes")}
+                  description="Include sales, users, partnerships or pilots, in detail."
+                  maxWords={100}
+                  currentWords={countWords(tractionDescription)}
+                  error={getError("tractionDescription")}
+                >
+                  <Textarea
+                    id="dig-tractionDesc"
+                    rows={3}
+                    placeholder="Detail your sales milestones, active users, pilots, and growth..."
                     value={tractionDescription}
+                    hasError={Boolean(getError("tractionDescription"))}
                     onChange={(e) => setTractionDescription(e.target.value)}
                   />
                 </FormField>
 
-                <div className="bg-brand-skyLight/30 p-4 rounded-xl border border-brand-line mb-4">
+                <div className="bg-brand-skyLight/30 p-4 rounded-xl border border-brand-line mb-5">
                   <span className="text-xs font-bold text-brand-blue uppercase tracking-wider block mb-3">
-                    D2. Key Performance Metrics to Date
+                    D2. Key Numbers to Date (Required)
                   </span>
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                    <FormField label="Paying Customers" required>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                    <FormField
+                      label="Number of paying customers"
+                      htmlFor="dig-payingCount"
+                      required
+                      error={getError("payingCustomersCount")}
+                      className="mb-1"
+                    >
                       <Input
-                        type="number"
-                        min="0"
-                        placeholder="0"
+                        id="dig-payingCount"
+                        inputMode="numeric"
+                        placeholder="e.g. 15"
                         value={payingCustomersCount}
+                        hasError={Boolean(getError("payingCustomersCount"))}
                         onChange={(e) => setPayingCustomersCount(e.target.value)}
                       />
                     </FormField>
 
-                    <FormField label="Active Users" required>
+                    <FormField
+                      label="Number of active users"
+                      htmlFor="dig-activeCount"
+                      required
+                      error={getError("activeUsersCount")}
+                      className="mb-1"
+                    >
                       <Input
-                        type="number"
-                        min="0"
-                        placeholder="0"
+                        id="dig-activeCount"
+                        inputMode="numeric"
+                        placeholder="e.g. 250"
                         value={activeUsersCount}
+                        hasError={Boolean(getError("activeUsersCount"))}
                         onChange={(e) => setActiveUsersCount(e.target.value)}
                       />
                     </FormField>
 
-                    <FormField label="Users Tested / Interviewed" required>
+                    <FormField
+                      label="Users interviewed or tested with"
+                      htmlFor="dig-testedCount"
+                      required
+                      error={getError("testedUsersCount")}
+                      className="mb-1"
+                    >
                       <Input
-                        type="number"
-                        min="0"
-                        placeholder="0"
+                        id="dig-testedCount"
+                        inputMode="numeric"
+                        placeholder="e.g. 40"
                         value={testedUsersCount}
+                        hasError={Boolean(getError("testedUsersCount"))}
                         onChange={(e) => setTestedUsersCount(e.target.value)}
                       />
                     </FormField>
 
-                    <FormField label="Partnerships / Pilots" required>
+                    <FormField
+                      label="Number of partnerships or pilots"
+                      htmlFor="dig-partnerCount"
+                      required
+                      error={getError("partnershipsCount")}
+                      className="mb-1"
+                    >
                       <Input
-                        type="number"
-                        min="0"
-                        placeholder="0"
+                        id="dig-partnerCount"
+                        inputMode="numeric"
+                        placeholder="e.g. 3"
                         value={partnershipsCount}
+                        hasError={Boolean(getError("partnershipsCount"))}
                         onChange={(e) => setPartnershipsCount(e.target.value)}
                       />
                     </FormField>
                   </div>
                 </div>
 
-                <FormField label="D3. Revenue over the last 12 months" optional>
+                <FormField
+                  label="D3. Revenue over the last 12 months"
+                  htmlFor="dig-revenue12m"
+                  optional
+                >
                   <Select
-                    options={[
-                      "None yet (pre-revenue)",
-                      "Under $1,000",
-                      "$1,000 – $5,000",
-                      "$5,000 – $20,000",
-                      "Above $20,000",
-                    ]}
+                    id="dig-revenue12m"
+                    options={REVENUE_TIERS}
                     value={revenueLast12Months}
                     onChange={(e) => setRevenueLast12Months(e.target.value)}
-                    placeholder="Select revenue tier..."
+                    placeholder="Select revenue range..."
                   />
                 </FormField>
               </SectionGroup>
 
-              {/* Section 6: Team */}
-              <SectionGroup
-                step="5"
-                title="Founding Team &amp; Execution"
-                subtitle="Information about the core founders and capacity"
-              >
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-4">
-                  <FormField label="E1. Core Team Size (2 to 4 members)" required>
-                    <Select
-                      options={[
-                        { value: "2", label: "2 members" },
-                        { value: "3", label: "3 members" },
-                        { value: "4", label: "4 members" },
-                      ]}
-                      value={String(teamSize)}
-                      onChange={(e) => handleTeamSizeChange(Number(e.target.value))}
-                    />
-                  </FormField>
-
-                  <FormField label="Full-Time Founders" required>
-                    <Input
-                      type="number"
-                      min="1"
-                      max="4"
-                      placeholder="At least 1"
-                      value={fullTimeCount}
-                      onChange={(e) => setFullTimeCount(e.target.value)}
-                    />
-                  </FormField>
-
-                  <FormField label="Part-Time Founders" required>
-                    <Input
-                      type="number"
-                      min="0"
-                      placeholder="0"
-                      value={partTimeCount}
-                      onChange={(e) => setPartTimeCount(e.target.value)}
-                    />
-                  </FormField>
-                </div>
-
-                {/* Founding Member List */}
-                <div className="space-y-4 mb-5">
-                  <span className="text-xs font-bold text-brand-blue uppercase tracking-wider block">
-                    E3. Founding Team Members
-                  </span>
-                  {founders.map((founder, idx) => (
-                    <div
-                      key={idx}
-                      className="p-4 rounded-xl bg-gray-50 border border-brand-line space-y-3"
-                    >
-                      <div className="flex items-center justify-between">
-                        <span className="text-xs font-bold text-brand-blue">
-                          Founder #{idx + 1}
-                        </span>
-                        <span className="text-[11px] text-brand-muted">Core Team</span>
-                      </div>
-
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                        <FormField label="Full Name" required>
-                          <Input
-                            placeholder="Full Name"
-                            value={founder.fullName}
-                            onChange={(e) => updateFounder(idx, "fullName", e.target.value)}
-                          />
-                        </FormField>
-
-                        <FormField label="Role / Title" required>
-                          <Input
-                            placeholder="e.g. CEO, CTO, Head of Sales"
-                            value={founder.role}
-                            onChange={(e) => updateFounder(idx, "role", e.target.value)}
-                          />
-                        </FormField>
-                      </div>
-
-                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                        <FormField label="Commitment" required>
-                          <Select
-                            options={["Full-time", "Part-time", "Advisor / Co-founder"]}
-                            value={founder.employmentType}
-                            onChange={(e) => updateFounder(idx, "employmentType", e.target.value)}
-                          />
-                        </FormField>
-
-                        <FormField label="Years Experience" required>
-                          <Input
-                            placeholder="e.g. 3 years"
-                            value={founder.yearsExperience}
-                            onChange={(e) => updateFounder(idx, "yearsExperience", e.target.value)}
-                          />
-                        </FormField>
-
-                        <FormField label="LinkedIn URL" optional>
-                          <Input
-                            type="url"
-                            placeholder="https://linkedin.com/in/..."
-                            value={founder.linkedinUrl}
-                            onChange={(e) => updateFounder(idx, "linkedinUrl", e.target.value)}
-                          />
-                        </FormField>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <FormField
-                    label="E4. Skills or Roles Missing"
-                    required
-                    description="Helps us match specialized mentors and workshops."
-                    maxWords={75}
-                    currentWords={countWords(missingSkills)}
-                  >
-                    <Textarea
-                      rows={2}
-                      placeholder="e.g. Need senior cloud DevOps guidance, legal advisor..."
-                      value={missingSkills}
-                      onChange={(e) => setMissingSkills(e.target.value)}
-                    />
-                  </FormField>
-
-                  <FormField
-                    label="E5. Hours per week team can dedicate to ACTSmart"
-                    required
-                  >
-                    <Input
-                      placeholder="e.g. 20 hours/week"
-                      value={hoursPerWeek}
-                      onChange={(e) => setHoursPerWeek(e.target.value)}
-                    />
-                  </FormField>
-                </div>
-              </SectionGroup>
-
-              {/* Section 7: Investment, Funding and Growth */}
+              {/* Section 6: Investment, Funding and Growth (PDF p. 26) */}
               <SectionGroup
                 step="6"
-                title="Investment, Funding &amp; Growth"
-                subtitle="Capital structure and expansion strategy"
+                title="Investment, Funding and Growth"
+                subtitle="Personal investment, external funding history, scaling roadmap, and current challenges"
               >
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <FormField label="F1. Have you made personal financial investment in the business?" required>
+                  <FormField
+                    label="F1. Have you made a personal financial investment in the business?"
+                    htmlFor="dig-personalInv"
+                    required
+                    error={getError("personalInvestment")}
+                  >
                     <Select
+                      id="dig-personalInv"
                       options={["Yes", "No"]}
                       value={personalInvestment}
+                      hasError={Boolean(getError("personalInvestment"))}
                       onChange={(e) => setPersonalInvestment(e.target.value)}
-                      placeholder="Select..."
+                      placeholder="Select Yes or No..."
                     />
-                    {personalInvestment === "Yes" && (
+                  </FormField>
+
+                  {personalInvestment === "Yes" && (
+                    <FormField
+                      label="F2. Approximately how much have you invested so far?"
+                      htmlFor="dig-invAmount"
+                      optional
+                    >
                       <Input
-                        className="mt-2"
-                        placeholder="Estimated amount invested ($ USD)"
+                        id="dig-invAmount"
+                        placeholder="e.g. USD 5,000"
                         value={personalInvestmentAmount}
                         onChange={(e) => setPersonalInvestmentAmount(e.target.value)}
                       />
-                    )}
-                  </FormField>
-
-                  <FormField label="F3. Have you received any external funding?" required>
-                    <Select
-                      options={["None", "Grant", "Loan", "Angel or Venture Investor", "Other"]}
-                      value={otherFunding}
-                      onChange={(e) => setOtherFunding(e.target.value)}
-                      placeholder="Select funding..."
-                    />
-                    {otherFunding === "Other" && (
-                      <Input
-                        className="mt-2"
-                        placeholder="Specify funding source"
-                        value={otherFundingDetail}
-                        onChange={(e) => setOtherFundingDetail(e.target.value)}
-                      />
-                    )}
-                  </FormField>
+                    </FormField>
+                  )}
                 </div>
 
-                <FormField label="F4. Are you currently seeking funding?" optional maxWords={75}>
-                  <Input
-                    placeholder="If yes, how much and what for? (e.g. Seeking $50,000 for product engineering)"
+                {personalInvestment === "Yes" && (
+                  <FormField
+                    label="Based on the total investment amount you indicated above, please provide a breakdown of how the funds have been spent so far."
+                    htmlFor="dig-invBreakdown"
+                    optional
+                    description="For example, specify the amount allocated to each expense category, such as product development (USD 500), equipment (USD 300), technology (USD 200), marketing (USD 150), operations, staff, or other business-related expenses."
+                  >
+                    <Textarea
+                      id="dig-invBreakdown"
+                      rows={3}
+                      placeholder="e.g. Product development: USD 2,000; Equipment: USD 1,000; Marketing: USD 800..."
+                      value={investmentBreakdown}
+                      onChange={(e) => setInvestmentBreakdown(e.target.value)}
+                    />
+                  </FormField>
+                )}
+
+                <FormField
+                  asFieldset
+                  label="F3. Have you received any other funding?"
+                  required
+                  description="Select all that apply."
+                  error={getError("otherFunding") || getError("otherFundingDetail")}
+                >
+                  <div className="flex flex-wrap gap-x-6 gap-y-1 bg-gray-50/70 border border-brand-line rounded-xl p-3.5">
+                    {OTHER_FUNDING_OPTIONS.map((opt) => (
+                      <Checkbox
+                        key={opt}
+                        label={opt}
+                        checked={otherFunding.includes(opt)}
+                        onChange={() => toggleOtherFunding(opt)}
+                      />
+                    ))}
+                  </div>
+                  {otherFunding.includes("Other") && (
+                    <Input
+                      className="mt-2"
+                      placeholder="Please specify other funding source..."
+                      value={otherFundingDetail}
+                      hasError={Boolean(getError("otherFundingDetail"))}
+                      onChange={(e) => setOtherFundingDetail(e.target.value)}
+                    />
+                  )}
+                </FormField>
+
+                <FormField
+                  label="F4. Are you currently looking for funding? If yes, how much and what for?"
+                  htmlFor="dig-seekingFunding"
+                  optional
+                  maxWords={75}
+                  currentWords={countWords(seekingFunding)}
+                  error={getError("seekingFunding")}
+                >
+                  <Textarea
+                    id="dig-seekingFunding"
+                    rows={2}
+                    placeholder="e.g. Seeking USD 30,000 for product engineering and customer acquisition..."
                     value={seekingFunding}
+                    hasError={Boolean(getError("seekingFunding"))}
                     onChange={(e) => setSeekingFunding(e.target.value)}
                   />
                 </FormField>
 
                 <FormField
-                  label="F5. How do you plan to scale in the next 1–3 years?"
+                  label="F5. How do you plan to scale your business in the next 1–3 years?"
+                  htmlFor="dig-scalePlan"
                   required
-                  maxWords={150}
+                  maxWords={100}
                   currentWords={countWords(scalePlan)}
-                  error={fieldErrors["scalePlan"]?.[0]}
+                  error={getError("scalePlan")}
                 >
                   <Textarea
+                    id="dig-scalePlan"
                     rows={3}
-                    placeholder="Target markets, customer acquisition, product roadmap..."
+                    placeholder="Expansion markets, product roadmap, customer growth strategy..."
                     value={scalePlan}
+                    hasError={Boolean(getError("scalePlan"))}
                     onChange={(e) => setScalePlan(e.target.value)}
                   />
                 </FormField>
 
                 <FormField
                   label="F6. What are your three biggest challenges right now?"
+                  htmlFor="dig-challenges"
                   required
-                  description="Helps us tailor our curriculum and 1-on-1 advisor matching."
                   maxWords={100}
                   currentWords={countWords(biggestChallenges)}
-                  error={fieldErrors["biggestChallenges"]?.[0]}
+                  error={getError("biggestChallenges")}
                 >
                   <Textarea
-                    rows={2}
+                    id="dig-challenges"
+                    rows={3}
                     placeholder="1. ..., 2. ..., 3. ..."
                     value={biggestChallenges}
+                    hasError={Boolean(getError("biggestChallenges"))}
                     onChange={(e) => setBiggestChallenges(e.target.value)}
                   />
                 </FormField>
               </SectionGroup>
 
-              {/* Section 8: Why ACTSmart */}
+              {/* Section 7: Why ACTSmart (PDF pp. 26–27) */}
               <SectionGroup
                 step="7"
-                title="Why ACTSmart Incubation"
-                subtitle="Motivations and program fit"
+                title="Why ACTSmart"
+                subtitle="Your goals, expectations, and fit with the incubation program"
               >
                 <FormField
-                  label="H1. Why do you want to join this incubation program?"
+                  label="H1. What are the top three reasons you want to join this incubation program?"
+                  htmlFor="dig-whyJoin"
                   required
-                  description="State at least three specific reasons (mentorship, funding, partner connections, digital knowledge)."
-                  maxWords={150}
+                  maxWords={100}
                   currentWords={countWords(whyJoin)}
-                  error={fieldErrors["whyJoin"]?.[0]}
+                  error={getError("whyJoin")}
                 >
                   <Textarea
+                    id="dig-whyJoin"
                     rows={3}
                     placeholder="1. ..., 2. ..., 3. ..."
                     value={whyJoin}
+                    hasError={Boolean(getError("whyJoin"))}
                     onChange={(e) => setWhyJoin(e.target.value)}
                   />
                 </FormField>
 
                 <FormField
-                  label="H2. Why should ACTSmart select your business?"
+                  label="H2. In your opinion, what is the one main reason ACTSmart should select your business for this incubation program?"
+                  htmlFor="dig-whySelect"
                   required
-                  description="State at least three specific competitive reasons."
-                  maxWords={150}
+                  maxWords={50}
                   currentWords={countWords(whySelectUs)}
-                  error={fieldErrors["whySelectUs"]?.[0]}
+                  error={getError("whySelectUs")}
                 >
                   <Textarea
-                    rows={3}
-                    placeholder="1. ..., 2. ..., 3. ..."
+                    id="dig-whySelect"
+                    rows={2}
+                    placeholder="Your single strongest reason for selection..."
                     value={whySelectUs}
+                    hasError={Boolean(getError("whySelectUs"))}
                     onChange={(e) => setWhySelectUs(e.target.value)}
                   />
                 </FormField>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <FormField
-                    label="H3. What does success look like at the end of the program?"
-                    required
-                    maxWords={75}
-                    currentWords={countWords(successDefinition)}
-                  >
-                    <Textarea
-                      rows={2}
-                      placeholder="Measurable milestones (e.g. 500 paying users, $10k ARR)..."
-                      value={successDefinition}
-                      onChange={(e) => setSuccessDefinition(e.target.value)}
-                    />
-                  </FormField>
+                <FormField
+                  label="H3. What does success look like for you at the end of the program?"
+                  htmlFor="dig-successDef"
+                  required
+                  maxWords={50}
+                  currentWords={countWords(successDefinition)}
+                  error={getError("successDefinition")}
+                >
+                  <Textarea
+                    id="dig-successDef"
+                    rows={2}
+                    placeholder="Measurable milestones by the end of Cohort 3..."
+                    value={successDefinition}
+                    hasError={Boolean(getError("successDefinition"))}
+                    onChange={(e) => setSuccessDefinition(e.target.value)}
+                  />
+                </FormField>
+              </SectionGroup>
 
-                  <FormField
-                    label="H4. Link to Pitch Deck (Required)"
-                    required
-                    description="Under 20 slides (Problem, Solution, MVP, Business model, Market, Traction). Accessible link."
-                    error={fieldErrors["pitchDeckUrl"]?.[0]}
-                  >
-                    <Input
-                      type="url"
-                      placeholder="https://drive.google.com/..."
-                      value={pitchDeckUrl}
-                      onChange={(e) => setPitchDeckUrl(e.target.value)}
-                    />
-                  </FormField>
+              {/* Section 8: Important Documents, References, Attachments (PDF pp. 27–28) */}
+              <SectionGroup
+                step="8"
+                title="Important Documents, References & Attachments"
+                subtitle="Online presence links, required pitch deck & canvas uploads, demo link, program history, and three professional references"
+              >
+                {/* Online Presence Links */}
+                <div className="bg-gray-50/70 border border-brand-line rounded-xl p-4 mb-5">
+                  <span className="text-xs font-bold text-brand-blue uppercase tracking-wider block mb-3">
+                    Online Presence Links (Optional)
+                  </span>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <FormField label="Website (if any)" htmlFor="dig-website" optional error={getError("websiteUrl")} className="mb-2">
+                      <Input
+                        id="dig-website"
+                        type="url"
+                        autoCorrect="off"
+                        autoCapitalize="none"
+                        spellCheck={false}
+                        placeholder="https://yourbusiness.com"
+                        value={websiteUrl}
+                        hasError={Boolean(getError("websiteUrl"))}
+                        onChange={(e) => setWebsiteUrl(e.target.value)}
+                      />
+                    </FormField>
+                    <FormField label="App (if any)" htmlFor="dig-app" optional error={getError("appUrl")} className="mb-2">
+                      <Input
+                        id="dig-app"
+                        type="url"
+                        autoCorrect="off"
+                        autoCapitalize="none"
+                        spellCheck={false}
+                        placeholder="https://play.google.com/... or App Store link"
+                        value={appUrl}
+                        hasError={Boolean(getError("appUrl"))}
+                        onChange={(e) => setAppUrl(e.target.value)}
+                      />
+                    </FormField>
+                    <FormField label="Facebook Page (if any)" htmlFor="dig-fb" optional error={getError("facebookUrl")} className="mb-2">
+                      <Input
+                        id="dig-fb"
+                        type="url"
+                        autoCorrect="off"
+                        autoCapitalize="none"
+                        spellCheck={false}
+                        placeholder="https://facebook.com/..."
+                        value={facebookUrl}
+                        hasError={Boolean(getError("facebookUrl"))}
+                        onChange={(e) => setFacebookUrl(e.target.value)}
+                      />
+                    </FormField>
+                    <FormField label="Instagram Page (if any)" htmlFor="dig-ig" optional error={getError("instagramUrl")} className="mb-2">
+                      <Input
+                        id="dig-ig"
+                        type="url"
+                        autoCorrect="off"
+                        autoCapitalize="none"
+                        spellCheck={false}
+                        placeholder="https://instagram.com/..."
+                        value={instagramUrl}
+                        hasError={Boolean(getError("instagramUrl"))}
+                        onChange={(e) => setInstagramUrl(e.target.value)}
+                      />
+                    </FormField>
+                    <FormField label="TikTok Page (if any)" htmlFor="dig-tiktok" optional error={getError("tiktokUrl")} className="mb-1">
+                      <Input
+                        id="dig-tiktok"
+                        type="url"
+                        autoCorrect="off"
+                        autoCapitalize="none"
+                        spellCheck={false}
+                        placeholder="https://tiktok.com/@..."
+                        value={tiktokUrl}
+                        hasError={Boolean(getError("tiktokUrl"))}
+                        onChange={(e) => setTiktokUrl(e.target.value)}
+                      />
+                    </FormField>
+                    <FormField label="Other links (if any)" htmlFor="dig-otherLink" optional error={getError("otherLinksUrl")} className="mb-1">
+                      <Input
+                        id="dig-otherLink"
+                        type="url"
+                        autoCorrect="off"
+                        autoCapitalize="none"
+                        spellCheck={false}
+                        placeholder="https://..."
+                        value={otherLinksUrl}
+                        hasError={Boolean(getError("otherLinksUrl"))}
+                        onChange={(e) => setOtherLinksUrl(e.target.value)}
+                      />
+                    </FormField>
+                  </div>
                 </div>
 
+                {/* Required Pitch Deck Upload + Khmer Video Guides */}
+                <FormField
+                  label="Please upload your latest business pitch deck (Required — File Upload)"
+                  required
+                  description={
+                    <div className="space-y-1">
+                      <p>
+                        Not sure how to create a business pitch deck? Check out our step-by-step video guides in Khmer:
+                      </p>
+                      <div className="flex flex-wrap gap-x-4 gap-y-1">
+                        <a
+                          href="https://youtu.be/ob1sw6Xl0qU?si=cKJJ6lnnK3JtgaXk"
+                          target="_blank"
+                          rel="noreferrer"
+                          className="text-brand-blue font-semibold underline underline-offset-2"
+                        >
+                          Pitch Deck Guide — Part 1
+                        </a>
+                        <a
+                          href="https://youtu.be/0dsuiKwHfBw?si=YrtATFGqBkH7sEtm"
+                          target="_blank"
+                          rel="noreferrer"
+                          className="text-brand-blue font-semibold underline underline-offset-2"
+                        >
+                          Pitch Deck Guide — Part 2
+                        </a>
+                      </div>
+                    </div>
+                  }
+                  error={getError("pitchDeckUrl")}
+                >
+                  <FileUpload
+                    name="pitchDeck"
+                    file={pitchDeckFile}
+                    onFileChange={setPitchDeckFile}
+                    fallbackUrl={pitchDeckUrl}
+                    onFallbackUrlChange={setPitchDeckUrl}
+                    accept=".pdf,.ppt,.pptx"
+                    acceptHint="PDF, PPT, or PPTX (max 10 MB)"
+                    hasError={Boolean(getError("pitchDeckUrl"))}
+                  />
+                </FormField>
+
+                {/* Required Business Model Canvas / Lean Canvas Upload + Canva/YouTube links */}
+                <FormField
+                  label="Please upload your Business Model Canvas or Lean Canvas (Required — File Upload)"
+                  required
+                  description={
+                    <div className="space-y-1">
+                      <p>
+                        Please complete a one-page Business Model Canvas or Lean Canvas before uploading. Simple way to create one is on Canva:
+                      </p>
+                      <div className="flex flex-wrap gap-x-4 gap-y-1">
+                        <a
+                          href="https://www.canva.com/graphs/business-model-canvas/"
+                          target="_blank"
+                          rel="noreferrer"
+                          className="text-brand-blue font-semibold underline underline-offset-2"
+                        >
+                          Canva Business Model Canvas
+                        </a>
+                        <a
+                          href="https://www.youtube.com/watch?v=IP0cUBWTgpY"
+                          target="_blank"
+                          rel="noreferrer"
+                          className="text-brand-blue font-semibold underline underline-offset-2"
+                        >
+                          Quick Fill Tutorial Video
+                        </a>
+                      </div>
+                    </div>
+                  }
+                  error={getError("businessModelCanvasUrl")}
+                >
+                  <FileUpload
+                    name="businessModelCanvas"
+                    file={bmcFile}
+                    onFileChange={setBmcFile}
+                    fallbackUrl={bmcUrl}
+                    onFallbackUrlChange={setBmcUrl}
+                    accept=".pdf,.png,.jpg,.jpeg,.ppt,.pptx,.doc,.docx"
+                    acceptHint="PDF, PNG, JPG, PPT/PPTX, or DOC/DOCX (max 10 MB)"
+                    hasError={Boolean(getError("businessModelCanvasUrl"))}
+                  />
+                </FormField>
+
+                {/* Required Product Demo URL */}
+                <FormField
+                  label="Product Demo, Video or Screenshots (Required — URL)"
+                  htmlFor="dig-demoUrl"
+                  required
+                  description="Please provide a link to your product demo, demonstration video, or screenshots showing how your product or service works."
+                  error={getError("demoUrl")}
+                >
+                  <Input
+                    id="dig-demoUrl"
+                    type="url"
+                    autoCorrect="off"
+                    autoCapitalize="none"
+                    spellCheck={false}
+                    placeholder="https://..."
+                    value={demoUrl}
+                    hasError={Boolean(getError("demoUrl"))}
+                    onChange={(e) => setDemoUrl(e.target.value)}
+                  />
+                </FormField>
+
+                {/* Past & Current Business Programs */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <FormField label="H5. Participated in business programs previously?" required>
+                  <FormField
+                    label="Have you participated in any business-related program in the past?"
+                    htmlFor="dig-pastProg"
+                    required
+                    error={getError("hasPastPrograms") || getError("pastProgramsDetail")}
+                  >
                     <Select
+                      id="dig-pastProg"
                       options={["No", "Yes"]}
                       value={hasPastPrograms}
+                      hasError={Boolean(getError("hasPastPrograms"))}
                       onChange={(e) => setHasPastPrograms(e.target.value)}
-                      placeholder="Select..."
+                      placeholder="Select Yes or No..."
                     />
                     {hasPastPrograms === "Yes" && (
-                      <Input
+                      <Textarea
                         className="mt-2"
-                        placeholder="List programs and outcomes"
+                        rows={2}
+                        placeholder="List the programs and describe your achievements or key outcomes"
                         value={pastProgramsDetail}
+                        hasError={Boolean(getError("pastProgramsDetail"))}
                         onChange={(e) => setPastProgramsDetail(e.target.value)}
                       />
                     )}
                   </FormField>
 
-                  <FormField label="H7. How did you hear about ACTSmart?" optional>
+                  <FormField
+                    label="Are you currently participating in any business-related program?"
+                    htmlFor="dig-currProg"
+                    required
+                    error={getError("hasCurrentPrograms") || getError("currentProgramsDetail")}
+                  >
                     <Select
-                      options={HEAR_CHANNELS}
-                      value={hearAbout}
-                      onChange={(e) => setHearAbout(e.target.value)}
-                      placeholder="Select channel..."
+                      id="dig-currProg"
+                      options={["No", "Yes"]}
+                      value={hasCurrentPrograms}
+                      hasError={Boolean(getError("hasCurrentPrograms"))}
+                      onChange={(e) => setHasCurrentPrograms(e.target.value)}
+                      placeholder="Select Yes or No..."
                     />
+                    {hasCurrentPrograms === "Yes" && (
+                      <Input
+                        className="mt-2"
+                        placeholder="List the program(s)"
+                        value={currentProgramsDetail}
+                        hasError={Boolean(getError("currentProgramsDetail"))}
+                        onChange={(e) => setCurrentProgramsDetail(e.target.value)}
+                      />
+                    )}
                   </FormField>
                 </div>
-              </SectionGroup>
 
-              {/* Section 10: Availability Commitment */}
-              <SectionGroup
-                step="8"
-                title="Availability Commitment"
-                subtitle="Please confirm availability for key milestones"
-              >
-                <div className="bg-brand-skyLight/50 p-4 rounded-xl border border-brand-line space-y-2 mb-4">
-                  <Checkbox
-                    label="Orientation Session: In-person launch at AUPP Technology Center"
-                    checked={availOrientation}
-                    onChange={(e) => setAvailOrientation(e.target.checked)}
-                    hasError={fieldErrors["availOrientation"] !== undefined}
-                  />
-                  <Checkbox
-                    label="Mentoring &amp; Workshop Sessions: Weekly active participation"
-                    checked={availWorkshops}
-                    onChange={(e) => setAvailWorkshops(e.target.checked)}
-                    hasError={fieldErrors["availWorkshops"] !== undefined}
-                  />
-                  <Checkbox
-                    label="Demo Day &amp; Pitching Event: Investor showcase presentation"
-                    checked={availDemoDay}
-                    onChange={(e) => setAvailDemoDay(e.target.checked)}
-                    hasError={fieldErrors["availDemoDay"] !== undefined}
-                  />
+                {/* Three Professional References (Required — PDF p. 28) */}
+                <div className="mt-6 pt-5 border-t border-brand-line">
+                  <div className="mb-4">
+                    <h3 className="text-sm font-bold text-brand-blue">
+                      Please provide contact details for three professional references{" "}
+                      <span className="text-brand-error" aria-hidden="true">*</span>
+                    </h3>
+                    <p className="text-xs text-brand-muted mt-0.5 leading-relaxed">
+                      These references should be individuals who are familiar with your business, entrepreneurial journey, or professional capabilities, such as former mentors, business partners, clients, or previous program coordinators.
+                    </p>
+                  </div>
+
+                  {getError("references") && (
+                    <p role="alert" className="text-xs font-medium text-brand-error mb-3">
+                      {getError("references")}
+                    </p>
+                  )}
+
+                  <div className="space-y-4">
+                    {references.map((refItem, idx) => (
+                      <div
+                        key={idx}
+                        className="p-4 rounded-xl bg-gray-50/80 border border-brand-line space-y-3"
+                      >
+                        <span className="text-xs font-bold text-brand-blue uppercase tracking-wider block">
+                          Professional Reference {idx + 1}
+                        </span>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                          <FormField label="Full Name" required className="mb-1">
+                            <Input
+                              placeholder="Reference full name"
+                              value={refItem.fullName}
+                              onChange={(e) => updateReference(idx, "fullName", e.target.value)}
+                            />
+                          </FormField>
+                          <FormField label="Designation / Position" required className="mb-1">
+                            <Input
+                              placeholder="e.g. Program Mentor / Partner"
+                              value={refItem.designation}
+                              onChange={(e) => updateReference(idx, "designation", e.target.value)}
+                            />
+                          </FormField>
+                          <FormField label="Organization" required className="mb-1">
+                            <Input
+                              placeholder="Company or institution"
+                              value={refItem.organization}
+                              onChange={(e) => updateReference(idx, "organization", e.target.value)}
+                            />
+                          </FormField>
+                        </div>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                          <FormField label="Email Address" required className="mb-0">
+                            <Input
+                              type="email"
+                              autoCorrect="off"
+                              autoCapitalize="none"
+                              spellCheck={false}
+                              placeholder="reference@organization.com"
+                              value={refItem.email}
+                              onChange={(e) => updateReference(idx, "email", e.target.value)}
+                            />
+                          </FormField>
+                          <FormField label="Phone Number" required className="mb-0">
+                            <Input
+                              type="tel"
+                              placeholder="e.g. 012 345 678"
+                              value={refItem.phone}
+                              onChange={(e) => updateReference(idx, "phone", e.target.value)}
+                            />
+                          </FormField>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
                 </div>
               </SectionGroup>
 
-              {/* Section 11: Consent & Agreement */}
+              {/* Section 9: Availability Commitment, Consent and Agreement (PDF pp. 28–29) */}
               <SectionGroup
                 step="9"
-                title="Consent, Legal Agreement &amp; Signature"
-                subtitle="All boxes must be checked to confirm application eligibility"
+                title="Availability Commitment, Consent and Agreement"
+                subtitle="Confirm your team's schedule availability and required declarations"
               >
-                <div className="space-y-3 mb-6 bg-brand-surface p-4 rounded-xl border border-brand-line text-sm">
+                <div className="bg-brand-skyLight/40 p-4 rounded-xl border border-brand-line space-y-1.5 mb-6">
+                  <span className="text-xs font-bold text-brand-blue uppercase tracking-wider block mb-1">
+                    I1. Please confirm that the team is available for the following dates (All required)
+                  </span>
+                  <Checkbox
+                    label="Orientation session: In-person at AUPP Technology Center"
+                    checked={availOrientation}
+                    onChange={(e) => setAvailOrientation(e.target.checked)}
+                    hasError={Boolean(getError("availOrientation"))}
+                  />
+                  <Checkbox
+                    label="Mentoring and workshop sessions: Full schedule and weekly time commitment"
+                    checked={availWorkshops}
+                    onChange={(e) => setAvailWorkshops(e.target.checked)}
+                    hasError={Boolean(getError("availWorkshops"))}
+                  />
+                  <Checkbox
+                    label="Demo day or pitching event: Official investor showcase presentation"
+                    checked={availDemoDay}
+                    onChange={(e) => setAvailDemoDay(e.target.checked)}
+                    hasError={Boolean(getError("availDemoDay"))}
+                  />
+                </div>
+
+                <div className="space-y-2 mb-6 bg-brand-surface p-4 rounded-xl border border-brand-line text-sm">
+                  <p className="text-xs text-brand-muted mb-2">
+                    By submitting this application, I agree to allow the ACTSmart Program team to contact me about the next steps in the selection process. I also confirm that (all boxes must be checked):
+                  </p>
                   <Checkbox
                     label="J1. At least one team member is committed to working full-time on the business."
                     checked={consentFullTimeMember}
                     onChange={(e) => setConsentFullTimeMember(e.target.checked)}
-                    hasError={fieldErrors["consentFullTimeMember"] !== undefined}
+                    hasError={Boolean(getError("consentFullTimeMember"))}
                   />
                   <Checkbox
-                    label="J2. We have been working on the solution for at least six months, OR have an MVP to demonstrate."
-                    checked={consentSixMonthsWork}
-                    onChange={(e) => setConsentSixMonthsWork(e.target.checked)}
-                    hasError={fieldErrors["consentSixMonthsWork"] !== undefined}
-                  />
-                  <Checkbox
-                    label="J3. We can provide proof of sales, product testing, and personal investment upon request."
+                    label="J2. We can provide proof of sales, product testing and personal investment upon request."
                     checked={consentProofUponRequest}
                     onChange={(e) => setConsentProofUponRequest(e.target.checked)}
-                    hasError={fieldErrors["consentProofUponRequest"] !== undefined}
+                    hasError={Boolean(getError("consentProofUponRequest"))}
                   />
                   <Checkbox
-                    label="J4. All information in this application is true and accurate."
+                    label="J3. All information in this application is true and accurate."
                     checked={consentTrueInfo}
                     onChange={(e) => setConsentTrueInfo(e.target.checked)}
-                    hasError={fieldErrors["consentTrueInfo"] !== undefined}
+                    hasError={Boolean(getError("consentTrueInfo"))}
                   />
                   <Checkbox
-                    label="J5. We understand that incomplete or false information may lead to disqualification."
+                    label="J4. We understand that incomplete or false information may lead to disqualification."
                     checked={consentDisqualification}
                     onChange={(e) => setConsentDisqualification(e.target.checked)}
-                    hasError={fieldErrors["consentDisqualification"] !== undefined}
+                    hasError={Boolean(getError("consentDisqualification"))}
                   />
                   <Checkbox
-                    label="J6. We consent to the program team and partners (MPTC, CBRD Fund, CADT, Smart Axiata, AUPP Technology Center) collecting and using our information for selection, support, and reporting."
+                    label="J5. We consent to the program team and its partners (MPTC, CBRD Fund, Smart Startup Space, AUPP Technology Center) collecting and using our information for selection, support and reporting."
                     checked={consentPartnersData}
                     onChange={(e) => setConsentPartnersData(e.target.checked)}
-                    hasError={fieldErrors["consentPartnersData"] !== undefined}
+                    hasError={Boolean(getError("consentPartnersData"))}
                   />
                   <Checkbox
-                    label="J7. We give permission to share non-confidential business information with mentors and program partners."
+                    label="J6. We give permission to share non-confidential business information with mentors and program partners."
                     checked={consentShareNonConfidential}
                     onChange={(e) => setConsentShareNonConfidential(e.target.checked)}
-                    hasError={fieldErrors["consentShareNonConfidential"] !== undefined}
+                    hasError={Boolean(getError("consentShareNonConfidential"))}
                   />
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-end">
                   <FormField
                     label="Authorized Signature (Type Full Legal Name)"
+                    htmlFor="dig-signature"
                     required
-                    description="Team Leader or Lead Founder legal signature"
-                    error={fieldErrors["signatureName"]?.[0]}
+                    description="Primary business leader or founder electronic signature."
+                    error={getError("signatureName")}
                   >
                     <Input
+                      id="dig-signature"
+                      name="signatureName"
                       placeholder="e.g. Serey Vathanak"
                       value={signatureName}
+                      hasError={Boolean(getError("signatureName"))}
                       onChange={(e) => setSignatureName(e.target.value)}
                     />
                   </FormField>
 
                   <div className="mb-5">
-                    <label className="text-sm font-bold text-brand-blue block mb-1.5">
-                      Submission Date
-                    </label>
+                    <span className="text-sm font-bold text-brand-blue block mb-1.5">
+                      Submission Date (Auto-filled)
+                    </span>
                     <div className="px-3.5 py-2.5 bg-gray-50 border border-brand-line rounded-lg text-sm text-brand-muted select-none">
                       {new Date().toLocaleDateString("en-US", {
                         year: "numeric",
@@ -1327,32 +2259,32 @@ export default function DigitalStartupRegistrationPage() {
                   </div>
                 </div>
 
-                {/* Submit Button */}
+                {/* Solid Minimalist Submit Action (No Gradients) */}
                 <div className="mt-6 pt-4 border-t border-brand-line">
                   <button
                     type="submit"
                     disabled={isSubmitting}
-                    className="w-full py-4 px-6 rounded-xl font-bold text-white text-base shadow-lg transition-all duration-200 bg-gradient-to-r from-brand-blue via-[#1b6fae] to-brand-green hover:opacity-95 hover:shadow-xl active:scale-[0.99] disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+                    className="w-full py-3.5 px-6 rounded-xl font-bold text-white text-sm sm:text-base transition-colors bg-brand-green hover:bg-brand-greenHover disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
                   >
                     {isSubmitting ? (
                       <>
-                        <svg className="animate-spin h-5 w-5 text-white" fill="none" viewBox="0 0 24 24">
+                        <svg className="animate-spin h-4 w-4 text-white" fill="none" viewBox="0 0 24 24" aria-hidden="true">
                           <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
                           <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
                         </svg>
-                        Submitting Application to Google Sheets...
+                        <span>Submitting Application...</span>
                       </>
                     ) : (
                       <>
-                        Submit Digital Startup Registration
-                        <svg className="w-5 h-5 ml-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <span>Submit {selectedTrack} Application</span>
+                        <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M14 5l7 7m0 0l-7 7m7-7H3" />
                         </svg>
                       </>
                     )}
                   </button>
                   <p className="text-center text-xs text-brand-muted mt-3">
-                    Applications undergo formal screening. All submitted materials are stored securely in Google Sheets.
+                    Applications undergo formal screening. You will receive an immediate confirmation with your Registration ID.
                   </p>
                 </div>
               </SectionGroup>

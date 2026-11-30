@@ -1,8 +1,7 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useRef, useState } from "react";
 import Image from "next/image";
-import Link from "next/link";
 import { Header } from "@/components/layout/Header";
 import { Footer } from "@/components/layout/Footer";
 import { Card, CardHeader, SectionGroup } from "@/components/ui/Card";
@@ -18,10 +17,13 @@ import {
   COHORT_3_CONFIG,
   CAMBODIA_PROVINCES,
   CAMBODIAN_UNIVERSITIES,
+  STUDENT_YEAR_OF_STUDY,
+  EXPECTED_GRADUATION_YEARS,
   STARTUP_INDUSTRIES,
   STARTUP_STAGES,
   TEAM_ROLES,
   HEAR_CHANNELS,
+  DISABILITY_TYPES,
 } from "@/config/cohorts";
 
 interface MemberData {
@@ -30,26 +32,62 @@ interface MemberData {
   email: string;
   phone: string;
   university: string;
+  universityOther: string;
   major: string;
   yearOfStudy: string;
+  yearOfStudyOther: string;
   role: string;
+  roleOther: string;
   background: string;
   coreSkills: string;
-  currentPrograms: string;
-  pastPrograms: string;
+  hasCurrentPrograms: string;
+  currentProgramsDetail: string;
+  hasPastPrograms: string;
+  pastProgramsDetail: string;
+  disabilityStatus: string;
+  disabilityTypes: string[];
+  disabilityTypeOther: string;
+  accessibilityNeeds: string;
+}
+
+function createEmptyMember(): MemberData {
+  return {
+    fullName: "",
+    gender: "",
+    email: "",
+    phone: "",
+    university: "",
+    universityOther: "",
+    major: "",
+    yearOfStudy: "",
+    yearOfStudyOther: "",
+    role: "",
+    roleOther: "",
+    background: "",
+    coreSkills: "",
+    hasCurrentPrograms: "",
+    currentProgramsDetail: "",
+    hasPastPrograms: "",
+    pastProgramsDetail: "",
+    disabilityStatus: "",
+    disabilityTypes: [],
+    disabilityTypeOther: "",
+    accessibilityNeeds: "",
+  };
 }
 
 export default function StudentRegistrationPage() {
   const track = COHORT_3_CONFIG.tracks.student;
+  const errorBannerRef = useRef<HTMLDivElement>(null);
 
-  // Form State
+  // Section 2: Type of Registration
   const [registrationType, setRegistrationType] = useState<"Individual" | "Team">("Individual");
-  const [hearAbout, setHearAbout] = useState("");
+  const [hearAbout, setHearAbout] = useState<string[]>([]);
   const [hearAboutOther, setHearAboutOther] = useState("");
   const [joinedBefore, setJoinedBefore] = useState("");
   const [joinedBeforeDetail, setJoinedBeforeDetail] = useState("");
 
-  // Applicant Profile (or Team Leader)
+  // Applicant Profile (Individual B1–B19 / Team Leader D6–D19)
   const [fullName, setFullName] = useState("");
   const [gender, setGender] = useState("");
   const [email, setEmail] = useState("");
@@ -59,6 +97,7 @@ export default function StudentRegistrationPage() {
   const [universityOther, setUniversityOther] = useState("");
   const [major, setMajor] = useState("");
   const [yearOfStudy, setYearOfStudy] = useState("");
+  const [yearOfStudyOther, setYearOfStudyOther] = useState("");
   const [expectedGraduation, setExpectedGraduation] = useState("");
   const [secondaryUniversity, setSecondaryUniversity] = useState("");
   const [currentJob, setCurrentJob] = useState("");
@@ -74,14 +113,15 @@ export default function StudentRegistrationPage() {
   const [openToMatch, setOpenToMatch] = useState("");
   const [matchSkillsNeeded, setMatchSkillsNeeded] = useState("");
   const [industryInterest, setIndustryInterest] = useState("");
+  const [industryInterestOther, setIndustryInterestOther] = useState("");
 
-  // Accessibility
+  // Disability & Accessibility (Applicant / Leader)
   const [disabilityStatus, setDisabilityStatus] = useState("");
   const [disabilityTypes, setDisabilityTypes] = useState<string[]>([]);
   const [disabilityTypeOther, setDisabilityTypeOther] = useState("");
   const [accessibilityNeeds, setAccessibilityNeeds] = useState("");
 
-  // Individual Idea
+  // Idea / Tech Startup (B20–B27 for Individual; C1–C13 for Team)
   const [ideaName, setIdeaName] = useState("");
   const [ideaDescription, setIdeaDescription] = useState("");
   const [problemStatement, setProblemStatement] = useState("");
@@ -91,42 +131,28 @@ export default function StudentRegistrationPage() {
   const [stage, setStage] = useState("");
   const [programGoals, setProgramGoals] = useState("");
 
-  // Team Specifics
-  const [teamName, setTeamName] = useState("");
-  const [teamSize, setTeamSize] = useState<number>(2);
-  const [teamOrigin, setTeamOrigin] = useState("");
-  const [teamSkillsGaps, setTeamSkillsGaps] = useState("");
-  const [hoursPerWeek, setHoursPerWeek] = useState("");
+  // Team Specifics (C7, C10–C13, D1–D5, E1–E12)
   const [revenueModel, setRevenueModel] = useState("");
   const [teamProgress, setTeamProgress] = useState("");
   const [whyJoinTeam, setWhyJoinTeam] = useState("");
   const [whySelectTeam, setWhySelectTeam] = useState("");
   const [businessPlanUrl, setBusinessPlanUrl] = useState("");
 
-  // Team Members array (for Member 2 up to Member 5)
-  const [members, setMembers] = useState<MemberData[]>([
-    {
-      fullName: "",
-      gender: "",
-      email: "",
-      phone: "",
-      university: "",
-      major: "",
-      yearOfStudy: "",
-      role: "",
-      background: "",
-      coreSkills: "",
-      currentPrograms: "",
-      pastPrograms: "",
-    },
-  ]);
+  const [teamName, setTeamName] = useState("");
+  const [teamSize, setTeamSize] = useState<number>(2);
+  const [teamOrigin, setTeamOrigin] = useState("");
+  const [teamSkillsGaps, setTeamSkillsGaps] = useState("");
+  const [teamCommitted, setTeamCommitted] = useState("");
+  const [hoursPerWeek, setHoursPerWeek] = useState("");
+  const [members, setMembers] = useState<MemberData[]>([createEmptyMember()]);
 
-  // Commitments & Consents
+  // Section 6: Availability Commitment
   const [availOrientation, setAvailOrientation] = useState(false);
   const [availHackathon, setAvailHackathon] = useState(false);
   const [availIncubation, setAvailIncubation] = useState(false);
   const [attendanceExplanation, setAttendanceExplanation] = useState("");
 
+  // Section 7: Consent & Agreement
   const [consentTrueInfo, setConsentTrueInfo] = useState(false);
   const [consentDisqualification, setConsentDisqualification] = useState(false);
   const [consentDataCollection, setConsentDataCollection] = useState(false);
@@ -134,6 +160,7 @@ export default function StudentRegistrationPage() {
   const [consentMediaPromo, setConsentMediaPromo] = useState(false);
   const [consentTeamAgreement, setConsentTeamAgreement] = useState(false);
   const [signatureName, setSignatureName] = useState("");
+  const [honeypot, setHoneypot] = useState("");
 
   // Submission UI States
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -144,47 +171,60 @@ export default function StudentRegistrationPage() {
     submittedAt: string;
   } | null>(null);
 
-  // Update dynamic members array when teamSize changes
-  const handleTeamSizeChange = (newSize: number) => {
-    setTeamSize(newSize);
-    const neededAdditionalMembers = newSize - 1; // Team leader is Member 1
-    const current = [...members];
-    if (current.length < neededAdditionalMembers) {
-      while (current.length < neededAdditionalMembers) {
-        current.push({
-          fullName: "",
-          gender: "",
-          email: "",
-          phone: "",
-          university: "",
-          major: "",
-          yearOfStudy: "",
-          role: "",
-          background: "",
-          coreSkills: "",
-          currentPrograms: "",
-          pastPrograms: "",
-        });
-      }
-    } else if (current.length > neededAdditionalMembers) {
-      current.splice(neededAdditionalMembers);
-    }
-    setMembers(current);
-  };
-
-  const updateMember = (index: number, field: keyof MemberData, val: string) => {
-    const updated = [...members];
-    updated[index] = { ...updated[index], [field]: val };
-    setMembers(updated);
+  const toggleHearChannel = (channel: string) => {
+    setHearAbout((prev) =>
+      prev.includes(channel) ? prev.filter((c) => c !== channel) : [...prev, channel]
+    );
   };
 
   const toggleDisabilityType = (type: string) => {
-    if (disabilityTypes.includes(type)) {
-      setDisabilityTypes(disabilityTypes.filter((t) => t !== type));
-    } else {
-      setDisabilityTypes([...disabilityTypes, type]);
-    }
+    setDisabilityTypes((prev) =>
+      prev.includes(type) ? prev.filter((t) => t !== type) : [...prev, type]
+    );
   };
+
+  const handleTeamSizeChange = (newSize: number) => {
+    setTeamSize(newSize);
+    const neededAdditional = newSize - 1; // Team leader is Member 1
+    setMembers((prev) => {
+      const next = [...prev];
+      while (next.length < neededAdditional) {
+        next.push(createEmptyMember());
+      }
+      if (next.length > neededAdditional) {
+        next.splice(neededAdditional);
+      }
+      return next;
+    });
+  };
+
+  const updateMember = <K extends keyof MemberData>(
+    index: number,
+    field: K,
+    val: MemberData[K]
+  ) => {
+    setMembers((prev) => {
+      const updated = [...prev];
+      updated[index] = { ...updated[index], [field]: val };
+      return updated;
+    });
+  };
+
+  const toggleMemberDisability = (index: number, type: string) => {
+    setMembers((prev) => {
+      const updated = [...prev];
+      const current = updated[index].disabilityTypes;
+      updated[index] = {
+        ...updated[index],
+        disabilityTypes: current.includes(type)
+          ? current.filter((t) => t !== type)
+          : [...current, type],
+      };
+      return updated;
+    });
+  };
+
+  const getError = (key: string) => fieldErrors[key]?.[0];
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -196,7 +236,8 @@ export default function StudentRegistrationPage() {
       formType: "student",
       cohortId: "cohort-3",
       registrationType,
-      hearAbout: hearAbout === "Other" ? `Other: ${hearAboutOther}` : hearAbout,
+      hearAbout,
+      hearAboutOther,
       joinedBefore,
       joinedBeforeDetail,
 
@@ -205,51 +246,55 @@ export default function StudentRegistrationPage() {
       email,
       phone,
       province,
-      university: university === "Other" ? `Other: ${universityOther}` : university,
+      university,
+      universityOther,
       major,
       yearOfStudy,
+      yearOfStudyOther,
       expectedGraduation,
       secondaryUniversity,
       currentJob,
       linkedinUrl,
       background,
-      startupRole: startupRole === "Other" ? `Other: ${startupRoleOther}` : startupRole,
+      startupRole,
+      startupRoleOther,
       coreSkills,
       hasCurrentPrograms,
       currentProgramsDetail,
       hasPastPrograms,
       pastProgramsDetail,
-      openToMatch,
-      matchSkillsNeeded,
+      openToMatch: registrationType === "Individual" ? openToMatch : undefined,
+      matchSkillsNeeded: registrationType === "Individual" ? matchSkillsNeeded : undefined,
       industryInterest,
+      industryInterestOther,
 
       disabilityStatus,
       disabilityTypes,
       disabilityTypeOther,
       accessibilityNeeds,
 
-      // Individual Idea
-      ideaName: registrationType === "Individual" ? ideaName : teamName,
-      ideaDescription: registrationType === "Individual" ? ideaDescription : teamProgress,
+      ideaName,
+      ideaDescription,
       problemStatement,
       targetUsers,
       solution,
       differentiation,
       stage,
-      programGoals,
+      programGoals: registrationType === "Individual" ? programGoals : undefined,
 
-      // Team
-      teamName,
+      revenueModel: registrationType === "Team" ? revenueModel : undefined,
+      teamProgress: registrationType === "Team" ? teamProgress : undefined,
+      whyJoinTeam: registrationType === "Team" ? whyJoinTeam : undefined,
+      whySelectTeam: registrationType === "Team" ? whySelectTeam : undefined,
+      businessPlanUrl: registrationType === "Team" ? businessPlanUrl : undefined,
+
+      teamName: registrationType === "Team" ? teamName : undefined,
       teamSize: registrationType === "Team" ? teamSize : undefined,
-      teamOrigin,
-      teamSkillsGaps,
-      hoursPerWeek,
-      revenueModel,
-      teamProgress,
-      whyJoinTeam,
-      whySelectTeam,
-      businessPlanUrl,
-      members: registrationType === "Team" ? members : [],
+      teamOrigin: registrationType === "Team" ? teamOrigin : undefined,
+      teamSkillsGaps: registrationType === "Team" ? teamSkillsGaps : undefined,
+      teamCommitted: registrationType === "Team" ? teamCommitted : undefined,
+      hoursPerWeek: registrationType === "Team" ? hoursPerWeek : undefined,
+      members: registrationType === "Team" ? members : undefined,
 
       availOrientation,
       availHackathon,
@@ -264,7 +309,7 @@ export default function StudentRegistrationPage() {
       consentTeamAgreement: registrationType === "Team" ? consentTeamAgreement : true,
       signatureName,
 
-      website_hp: "", // Honeypot
+      website_hp: honeypot,
     };
 
     try {
@@ -277,11 +322,14 @@ export default function StudentRegistrationPage() {
       const result = await res.json();
 
       if (!res.ok || !result.success) {
-        setSubmitError(result.error || "Please check the form for errors.");
+        setSubmitError(result.error || "Please review the highlighted fields below.");
         if (result.fieldErrors) {
           setFieldErrors(result.fieldErrors);
         }
-        window.scrollTo({ top: 400, behavior: "smooth" });
+        requestAnimationFrame(() => {
+          errorBannerRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+          errorBannerRef.current?.focus();
+        });
         return;
       }
 
@@ -290,12 +338,512 @@ export default function StudentRegistrationPage() {
         submittedAt: result.submittedAt || new Date().toISOString(),
       });
       window.scrollTo({ top: 0, behavior: "smooth" });
-    } catch (err: any) {
+    } catch (err) {
       console.error("Submission failed:", err);
       setSubmitError("Network or server connection failed. Please try again.");
+      requestAnimationFrame(() => {
+        errorBannerRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+        errorBannerRef.current?.focus();
+      });
     } finally {
       setIsSubmitting(false);
     }
+  };
+
+  // Reusable Profile Fields Block (used as Section 3 for Individuals, Section 5 Part 2 for Team Leaders)
+  const renderApplicantProfileFields = (isLeader: boolean) => {
+    const p = isLeader ? "D" : "B";
+    return (
+      <>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <FormField
+            label={`${isLeader ? "D6" : "B1"}. Full Name`}
+            htmlFor="student-fullName"
+            required
+            error={getError("fullName")}
+          >
+            <Input
+              id="student-fullName"
+              name="fullName"
+              autoComplete="name"
+              placeholder="e.g. Sokha Chan"
+              value={fullName}
+              hasError={Boolean(getError("fullName"))}
+              onChange={(e) => setFullName(e.target.value)}
+            />
+          </FormField>
+
+          <FormField
+            label={`${isLeader ? "D7" : "B2"}. Gender`}
+            htmlFor="student-gender"
+            required
+            error={getError("gender")}
+          >
+            <Select
+              id="student-gender"
+              name="gender"
+              options={["Female", "Male", "Prefer not to say", "Other"]}
+              value={gender}
+              hasError={Boolean(getError("gender"))}
+              onChange={(e) => setGender(e.target.value)}
+              placeholder="Select gender..."
+            />
+          </FormField>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <FormField
+            label={`${isLeader ? "D8" : "B3"}. Email Address`}
+            htmlFor="student-email"
+            required
+            error={getError("email")}
+          >
+            <Input
+              id="student-email"
+              name="email"
+              type="email"
+              autoComplete="email"
+              autoCorrect="off"
+              autoCapitalize="none"
+              spellCheck={false}
+              placeholder="e.g. sokha@gmail.com"
+              value={email}
+              hasError={Boolean(getError("email"))}
+              onChange={(e) => setEmail(e.target.value)}
+            />
+          </FormField>
+
+          <FormField
+            label={`${isLeader ? "D9" : "B4"}. Phone Number (Telegram Number)`}
+            htmlFor="student-phone"
+            required
+            description="Used for interview notifications and cohort updates."
+            error={getError("phone")}
+          >
+            <Input
+              id="student-phone"
+              name="phone"
+              type="tel"
+              autoComplete="tel"
+              placeholder="e.g. 012 345 678"
+              value={phone}
+              hasError={Boolean(getError("phone"))}
+              onChange={(e) => setPhone(e.target.value)}
+            />
+          </FormField>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <FormField
+            label={`${isLeader ? "D10" : "B5"}. Province or City You Are From`}
+            htmlFor="student-province"
+            required
+            error={getError("province")}
+          >
+            <Select
+              id="student-province"
+              name="province"
+              options={CAMBODIA_PROVINCES}
+              value={province}
+              hasError={Boolean(getError("province"))}
+              onChange={(e) => setProvince(e.target.value)}
+              placeholder="Select province or city..."
+            />
+          </FormField>
+
+          <FormField
+            label={`${isLeader ? "D11a" : "B6"}. Primary University`}
+            htmlFor="student-university"
+            required
+            error={getError("university") || getError("universityOther")}
+          >
+            <Select
+              id="student-university"
+              name="university"
+              options={CAMBODIAN_UNIVERSITIES}
+              value={university}
+              hasError={Boolean(getError("university"))}
+              onChange={(e) => setUniversity(e.target.value)}
+              placeholder="Select university..."
+            />
+            {university === "Other" && (
+              <Input
+                className="mt-2"
+                placeholder="Please specify university name"
+                value={universityOther}
+                hasError={Boolean(getError("universityOther"))}
+                onChange={(e) => setUniversityOther(e.target.value)}
+              />
+            )}
+          </FormField>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <FormField
+            label={`${isLeader ? "D11b" : "B7"}. Major`}
+            htmlFor="student-major"
+            required
+            error={getError("major")}
+          >
+            <Input
+              id="student-major"
+              name="major"
+              placeholder="e.g. Computer Science"
+              value={major}
+              hasError={Boolean(getError("major"))}
+              onChange={(e) => setMajor(e.target.value)}
+            />
+          </FormField>
+
+          <FormField
+            label={`${isLeader ? "D11c" : "B8"}. Year of Study`}
+            htmlFor="student-year"
+            required
+            error={getError("yearOfStudy")}
+          >
+            <Select
+              id="student-year"
+              name="yearOfStudy"
+              options={STUDENT_YEAR_OF_STUDY}
+              value={yearOfStudy}
+              hasError={Boolean(getError("yearOfStudy"))}
+              onChange={(e) => setYearOfStudy(e.target.value)}
+              placeholder="Select year..."
+            />
+            {yearOfStudy === "Other" && (
+              <Input
+                className="mt-2"
+                placeholder="Specify current academic level"
+                value={yearOfStudyOther}
+                onChange={(e) => setYearOfStudyOther(e.target.value)}
+              />
+            )}
+            {(yearOfStudy === "Year 1" || yearOfStudy === "Year 2") && (
+              <p className="text-[11px] text-brand-muted mt-1.5 bg-brand-skyLight/60 border border-brand-line rounded-md px-2.5 py-1.5">
+                Note: Cohort 3 eligibility prioritizes university students in 3rd year or above.
+              </p>
+            )}
+          </FormField>
+
+          <FormField
+            label={`${isLeader ? "D11d" : "B9"}. Expected Graduation Year`}
+            htmlFor="student-grad"
+            required
+            error={getError("expectedGraduation")}
+          >
+            <Select
+              id="student-grad"
+              name="expectedGraduation"
+              options={EXPECTED_GRADUATION_YEARS}
+              value={expectedGraduation}
+              hasError={Boolean(getError("expectedGraduation"))}
+              onChange={(e) => setExpectedGraduation(e.target.value)}
+              placeholder="Select year..."
+            />
+          </FormField>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <FormField
+            label={`${isLeader ? "D12" : "B10"}. Secondary University, Major and Year`}
+            htmlFor="student-secondaryUniv"
+            optional
+          >
+            <Input
+              id="student-secondaryUniv"
+              name="secondaryUniversity"
+              placeholder="If pursuing a second degree"
+              value={secondaryUniversity}
+              onChange={(e) => setSecondaryUniversity(e.target.value)}
+            />
+          </FormField>
+
+          <FormField
+            label={`${isLeader ? "D13" : "B11"}. Current Internship or Part-Time Job`}
+            htmlFor="student-currentJob"
+            optional
+            description="Organization and position."
+          >
+            <Input
+              id="student-currentJob"
+              name="currentJob"
+              placeholder="e.g. Junior Analyst at XYZ"
+              value={currentJob}
+              onChange={(e) => setCurrentJob(e.target.value)}
+            />
+          </FormField>
+        </div>
+
+        <FormField
+          label={`${isLeader ? "D14" : "B12"}. LinkedIn or Portfolio Link`}
+          htmlFor="student-linkedin"
+          optional
+          error={getError("linkedinUrl")}
+        >
+          <Input
+            id="student-linkedin"
+            name="linkedinUrl"
+            type="url"
+            autoCorrect="off"
+            autoCapitalize="none"
+            spellCheck={false}
+            placeholder="https://linkedin.com/in/username"
+            value={linkedinUrl}
+            hasError={Boolean(getError("linkedinUrl"))}
+            onChange={(e) => setLinkedinUrl(e.target.value)}
+          />
+        </FormField>
+
+        <FormField
+          label={`${isLeader ? "D16" : "B13"}. Personal and Professional Background`}
+          htmlFor="student-background"
+          required
+          description={
+            <span>
+              Describe your academic background, professional experience, and volunteer involvement. For each experience, include: <strong>organization/institution name</strong>, <strong>timeline/duration</strong> (e.g. 2023–2025 or 6 months), <strong>role and responsibilities</strong>, and <strong>key lessons learned or skills gained</strong>.
+            </span>
+          }
+          maxWords={200}
+          currentWords={countWords(background)}
+          error={getError("background")}
+        >
+          <Textarea
+            id="student-background"
+            name="background"
+            rows={4}
+            placeholder="Organization, timeline, responsibilities, and key skills gained..."
+            value={background}
+            hasError={Boolean(getError("background"))}
+            onChange={(e) => setBackground(e.target.value)}
+          />
+        </FormField>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <FormField
+            label={`${isLeader ? "D15" : "B14"}. Your Role in a Startup Team`}
+            htmlFor="student-role"
+            required
+            error={getError("startupRole") || getError("startupRoleOther")}
+          >
+            <Select
+              id="student-role"
+              name="startupRole"
+              options={TEAM_ROLES}
+              value={startupRole}
+              hasError={Boolean(getError("startupRole"))}
+              onChange={(e) => setStartupRole(e.target.value)}
+              placeholder="Select your role..."
+            />
+            {startupRole === "Other" && (
+              <Input
+                className="mt-2"
+                placeholder="Please specify your role..."
+                value={startupRoleOther}
+                hasError={Boolean(getError("startupRoleOther"))}
+                onChange={(e) => setStartupRoleOther(e.target.value)}
+              />
+            )}
+          </FormField>
+
+          {!isLeader && (
+            <FormField
+              label="B19. Which digital topic or industry are you most interested in?"
+              htmlFor="student-industry"
+              required
+              error={getError("industryInterest") || getError("industryInterestOther")}
+            >
+              <Select
+                id="student-industry"
+                name="industryInterest"
+                options={STARTUP_INDUSTRIES}
+                value={industryInterest}
+                hasError={Boolean(getError("industryInterest"))}
+                onChange={(e) => setIndustryInterest(e.target.value)}
+                placeholder="Select industry..."
+              />
+              {industryInterest === "Other" && (
+                <Input
+                  className="mt-2"
+                  placeholder="Please specify industry..."
+                  value={industryInterestOther}
+                  hasError={Boolean(getError("industryInterestOther"))}
+                  onChange={(e) => setIndustryInterestOther(e.target.value)}
+                />
+              )}
+            </FormField>
+          )}
+        </div>
+
+        <FormField
+          label={`${isLeader ? "D17" : "B15"}. Your Core Role and Skills`}
+          htmlFor="student-skills"
+          required
+          description={`Based on the role you selected in ${p === "D" ? "D15" : "B14"}, describe your specific skills in that area. Give at least one concrete example of when you applied them successfully.`}
+          maxWords={100}
+          currentWords={countWords(coreSkills)}
+          error={getError("coreSkills")}
+        >
+          <Textarea
+            id="student-skills"
+            name="coreSkills"
+            rows={3}
+            placeholder="Describe your concrete skills and at least one successful example..."
+            value={coreSkills}
+            hasError={Boolean(getError("coreSkills"))}
+            onChange={(e) => setCoreSkills(e.target.value)}
+          />
+        </FormField>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <FormField
+            label={`${isLeader ? "D18" : "B16"}. Are you currently participating in any business-related program?`}
+            htmlFor="student-currProg"
+            required
+            error={getError("hasCurrentPrograms") || getError("currentProgramsDetail")}
+          >
+            <Select
+              id="student-currProg"
+              name="hasCurrentPrograms"
+              options={["No", "Yes"]}
+              value={hasCurrentPrograms}
+              hasError={Boolean(getError("hasCurrentPrograms"))}
+              onChange={(e) => setHasCurrentPrograms(e.target.value)}
+              placeholder="Select Yes or No..."
+            />
+            {hasCurrentPrograms === "Yes" && (
+              <Input
+                className="mt-2"
+                placeholder="List the program(s) and your role"
+                value={currentProgramsDetail}
+                hasError={Boolean(getError("currentProgramsDetail"))}
+                onChange={(e) => setCurrentProgramsDetail(e.target.value)}
+              />
+            )}
+          </FormField>
+
+          <FormField
+            label={`${isLeader ? "D19" : "B17"}. Have you participated in any business-related program in the past?`}
+            htmlFor="student-pastProg"
+            required
+            error={getError("hasPastPrograms") || getError("pastProgramsDetail")}
+          >
+            <Select
+              id="student-pastProg"
+              name="hasPastPrograms"
+              options={["No", "Yes"]}
+              value={hasPastPrograms}
+              hasError={Boolean(getError("hasPastPrograms"))}
+              onChange={(e) => setHasPastPrograms(e.target.value)}
+              placeholder="Select Yes or No..."
+            />
+            {hasPastPrograms === "Yes" && (
+              <Textarea
+                className="mt-2"
+                rows={2}
+                placeholder="List the program(s) and describe your achievements or key outcomes"
+                value={pastProgramsDetail}
+                hasError={Boolean(getError("pastProgramsDetail"))}
+                onChange={(e) => setPastProgramsDetail(e.target.value)}
+              />
+            )}
+          </FormField>
+        </div>
+
+        {!isLeader && (
+          <FormField
+            label="B18. Are you open to being matched with teammates from other universities?"
+            htmlFor="student-match"
+            required
+            error={getError("openToMatch")}
+          >
+            <Select
+              id="student-match"
+              name="openToMatch"
+              options={["Yes", "No"]}
+              value={openToMatch}
+              hasError={Boolean(getError("openToMatch"))}
+              onChange={(e) => setOpenToMatch(e.target.value)}
+              placeholder="Select Yes or No..."
+            />
+            {openToMatch === "Yes" && (
+              <Input
+                className="mt-2"
+                placeholder="If yes, what skills are you looking for in teammates?"
+                value={matchSkillsNeeded}
+                onChange={(e) => setMatchSkillsNeeded(e.target.value)}
+              />
+            )}
+          </FormField>
+        )}
+
+        {/* Disability & Accessibility (Optional — PDF p. 6 / p. 10) */}
+        <div className="mt-6 pt-5 border-t border-brand-lineLight">
+          <h4 className="text-xs font-bold uppercase tracking-wider text-brand-blue mb-1">
+            Disability and Accessibility (Optional)
+          </h4>
+          <p className="text-xs text-brand-muted leading-relaxed mb-4">
+            We ask this to understand who we&apos;re reaching and to make our programs more inclusive. Your answer is confidential, won&apos;t affect your selection, and is only used for planning and reporting in aggregate.
+          </p>
+
+          <div className="space-y-3">
+            <FormField
+              label="1. Do you identify as a person with a disability?"
+              htmlFor="student-disabilityStatus"
+              optional
+            >
+              <Select
+                id="student-disabilityStatus"
+                options={["Yes", "No", "Prefer not to say"]}
+                value={disabilityStatus}
+                onChange={(e) => setDisabilityStatus(e.target.value)}
+                placeholder="Select..."
+              />
+            </FormField>
+
+            {disabilityStatus === "Yes" && (
+              <FormField
+                asFieldset
+                label="2. If yes, which best describes your disability? (Select all that apply)"
+                optional
+              >
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 pl-3 border-l-2 border-brand-line">
+                  {DISABILITY_TYPES.map((item) => (
+                    <Checkbox
+                      key={item}
+                      label={item}
+                      checked={disabilityTypes.includes(item)}
+                      onChange={() => toggleDisabilityType(item)}
+                    />
+                  ))}
+                </div>
+                {disabilityTypes.includes("Other") && (
+                  <Input
+                    className="mt-2"
+                    placeholder="Please specify..."
+                    value={disabilityTypeOther}
+                    onChange={(e) => setDisabilityTypeOther(e.target.value)}
+                  />
+                )}
+              </FormField>
+            )}
+
+            <FormField
+              label="3. Is there anything we should arrange so you can fully take part?"
+              htmlFor="student-accessibilityNeeds"
+              optional
+              description="Examples: wheelchair access, sign language interpreter, materials in large print, a quiet space, extra time."
+            >
+              <Input
+                id="student-accessibilityNeeds"
+                placeholder="Optional accommodation arrangements..."
+                value={accessibilityNeeds}
+                onChange={(e) => setAccessibilityNeeds(e.target.value)}
+              />
+            </FormField>
+          </div>
+        </div>
+      </>
+    );
   };
 
   return (
@@ -315,13 +863,13 @@ export default function StudentRegistrationPage() {
           </Card>
         ) : (
           <Card>
-            {/* Header & Program Info (matching upskill reference pattern) */}
+            {/* Section 1: About ACTSmart */}
             <CardHeader>
-              <div className="flex justify-center mb-6">
+              <div className="flex justify-center mb-5">
                 <div className="h-14 w-40 relative">
                   <Image
                     src="/assets/logo/actsmart-logo.png"
-                    alt="ActSmart Logo"
+                    alt="ACTSmart Logo"
                     fill
                     className="object-contain"
                     priority
@@ -331,59 +879,76 @@ export default function StudentRegistrationPage() {
 
               <div className="flex justify-center gap-2 mb-3">
                 <Badge variant="cohort">ACTSmart #Cohort3</Badge>
-                <Badge variant="track">{track.badge}</Badge>
+                <Badge variant="track">Track 1 &bull; Student Startup</Badge>
               </div>
 
               <h1 className="text-2xl sm:text-3xl font-bold text-brand-blue text-center mb-3">
                 {track.name}
               </h1>
 
-              <div className="bg-brand-skyLight text-brand-body text-xs sm:text-sm px-4 py-3 rounded-xl border border-brand-line text-center max-w-xl mx-auto mb-6">
-                <strong>Program:</strong> ACTSmart Incubation &bull;{" "}
+              <div className="bg-brand-skyLight text-brand-body text-xs sm:text-sm px-4 py-2.5 rounded-xl border border-brand-line text-center max-w-xl mx-auto mb-6">
+                <strong>Section 1:</strong> About ACTSmart &bull;{" "}
                 <strong>Category:</strong> Student Startup
               </div>
 
-              {/* Overview */}
-              <div className="text-left space-y-4 mb-6">
+              <div className="text-left space-y-4 mb-2">
                 <div className="border-l-4 border-brand-green pl-3.5">
                   <h3 className="text-xs font-bold uppercase tracking-wider text-brand-blue mb-1">
-                    Program Overview
+                    About the ACTSmart Incubation Program
                   </h3>
                   <p className="text-sm text-brand-muted leading-relaxed">
-                    ACTSmart is a flagship incubation program by AUPP Technology Center (ATC) designed to turn innovative student ideas into scalable startups. Co-organized with CADT and Smart Axiata, and supported by the Ministry of Post and Telecommunications (MPTC) through the CBRD Fund, participants receive structured mentorship, hands-on bootcamps, and up to $8,000 in seed funding opportunities.
+                    {COHORT_3_CONFIG.description} Through expert guidance, hands-on support, and a strong entrepreneurial network, participants will refine their business models, enhance their market strategies, and access key funding opportunities.
                   </p>
                 </div>
 
-                {/* Important Preparation Notice */}
-                <div className="bg-amber-50/80 border border-amber-200 rounded-xl p-4 text-xs text-amber-900 flex items-start gap-3">
-                  <svg className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-                  </svg>
-                  <div>
-                    <strong className="font-semibold block mb-0.5">Before You Begin</strong>
-                    Please ensure you have your personal academic details, startup idea summary, and pitch or presentation deck link (if available) ready. Having these files accessible will ensure you complete and submit your application smoothly.
-                  </div>
+                {/* Eligibility Criteria */}
+                <div className="bg-brand-skyLight/50 border border-brand-line rounded-xl p-4 text-xs text-brand-body">
+                  <h4 className="font-bold text-brand-blue uppercase tracking-wider mb-2">
+                    Eligibility Criteria
+                  </h4>
+                  <ul className="space-y-1.5 text-brand-muted list-disc list-inside">
+                    {track.eligibility.map((item, idx) => (
+                      <li key={idx}>
+                        <span className="text-brand-body">{item}</span>
+                      </li>
+                    ))}
+                  </ul>
                 </div>
 
-                {/* Key Dates & Details Box */}
+                {/* How to Apply */}
+                <div className="bg-gray-50 border border-brand-line rounded-xl p-4 text-xs text-brand-body space-y-1.5">
+                  <h4 className="font-bold text-brand-blue uppercase tracking-wider mb-1">
+                    How to Apply
+                  </h4>
+                  <p className="text-brand-muted leading-relaxed">
+                    <strong className="text-brand-blue">Individual:</strong> You must apply with your idea. Complete Section 3 (including the About Your Idea questions at the end of Section 3), then Section 6 and Section 7.
+                  </p>
+                  <p className="text-brand-muted leading-relaxed">
+                    <strong className="text-brand-blue">Team:</strong> You must apply with an idea. Only one application form is submitted for the whole team, completed by the team leader. Complete Section 4, Section 5, Section 6, and Section 7.
+                  </p>
+                </div>
+
+                {/* Key Dates */}
                 <div className="bg-gray-50 border border-brand-line rounded-xl p-4 text-xs text-brand-body">
                   <h4 className="font-bold text-brand-blue uppercase tracking-wider mb-2">
-                    Key Schedule &amp; Format
+                    Key Dates
                   </h4>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-brand-muted">
                     {track.dates.map((d, i) => (
-                      <div key={i} className="flex items-center gap-1.5">
-                        <span className="w-1.5 h-1.5 rounded-full bg-brand-green" />
-                        <strong className="text-brand-body">{d.label}:</strong> {d.value}
+                      <div key={i} className="flex items-start gap-2">
+                        <span className="w-1.5 h-1.5 rounded-full bg-brand-green mt-1.5 shrink-0" aria-hidden="true" />
+                        <span>
+                          <strong className="text-brand-body">{d.label}:</strong> {d.value}
+                        </span>
                       </div>
                     ))}
                   </div>
                 </div>
 
                 {/* Contact Cards */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
                   {track.contacts.map((c, i) => (
-                    <div key={i} className="bg-white border border-brand-line rounded-xl p-3 text-xs">
+                    <div key={i} className="bg-brand-surface border border-brand-line rounded-xl p-3.5 text-xs">
                       <div className="font-bold text-brand-blue">{c.name}</div>
                       <div className="text-brand-muted mb-1">{c.role}</div>
                       <div className="text-brand-body space-y-0.5">
@@ -403,12 +968,16 @@ export default function StudentRegistrationPage() {
                           <div>
                             Telegram:{" "}
                             <a
-                              href={c.telegram.startsWith("http") ? c.telegram : `https://t.me/${c.telegram.replace("@", "")}`}
+                              href={
+                                c.telegram.startsWith("http")
+                                  ? c.telegram
+                                  : `https://t.me/${c.telegram.replace("@", "")}`
+                              }
                               target="_blank"
                               rel="noreferrer"
                               className="text-brand-blue hover:underline"
                             >
-                              {c.telegram.startsWith("http") ? "@" + c.telegram.split("/").pop() : c.telegram}
+                              {c.telegram}
                             </a>
                           </div>
                         )}
@@ -421,25 +990,56 @@ export default function StudentRegistrationPage() {
 
             {/* Application Form */}
             <form onSubmit={handleSubmit} noValidate>
+              {/* Accessible Honeypot */}
+              <div className="visually-hidden" aria-hidden="true">
+                <label htmlFor="student-website-hp">Leave this field empty</label>
+                <input
+                  id="student-website-hp"
+                  name="website_hp"
+                  type="text"
+                  tabIndex={-1}
+                  autoComplete="off"
+                  value={honeypot}
+                  onChange={(e) => setHoneypot(e.target.value)}
+                />
+              </div>
+
               {submitError && (
-                <div className="mb-6 p-4 rounded-xl bg-red-50 border border-red-200 text-sm text-brand-error flex items-center gap-2">
-                  <svg className="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
-                  </svg>
-                  <span>{submitError}</span>
+                <div
+                  ref={errorBannerRef}
+                  tabIndex={-1}
+                  role="alert"
+                  className="mb-6 p-4 rounded-xl bg-red-50 border border-red-200 text-sm text-brand-error focus:outline-none focus:ring-2 focus:ring-brand-error/30"
+                >
+                  <div className="flex items-center gap-2 font-semibold">
+                    <svg className="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+                    </svg>
+                    <span>{submitError}</span>
+                  </div>
+                  {Object.keys(fieldErrors).length > 0 && (
+                    <ul className="mt-2 ml-7 list-disc text-xs space-y-0.5">
+                      {Object.entries(fieldErrors)
+                        .slice(0, 6)
+                        .map(([field, msgs]) => (
+                          <li key={field}>{msgs[0]}</li>
+                        ))}
+                    </ul>
+                  )}
                 </div>
               )}
 
               {/* Section 2: Type of Registration */}
               <SectionGroup
-                step="1"
-                title="Registration Category"
-                subtitle="Select whether you are applying as an individual applicant or with a startup team"
+                step="2"
+                title="Type of Registration"
+                subtitle="Choose whether you are applying individually or as a startup team"
               >
                 <FormField
+                  asFieldset
                   label="A1. How are you registering?"
                   required
-                  error={fieldErrors["registrationType"]?.[0]}
+                  error={getError("registrationType")}
                 >
                   <RadioGroup
                     name="registrationType"
@@ -449,551 +1049,362 @@ export default function StudentRegistrationPage() {
                     options={[
                       {
                         value: "Individual",
-                        label: "Individual Applicant",
-                        sublabel: "Apply with your startup idea. You can be matched with cross-university teammates.",
+                        label: "Individual",
+                        sublabel: "Continue to Section 3 (including your idea), then Section 6 & 7.",
                         badge: "Solo",
                       },
                       {
                         value: "Team",
-                        label: "Startup Team (2 to 4 members)",
-                        sublabel: "Submit one unified application for the whole team, completed by the Team Leader.",
+                        label: "Team (2 to 4 members)",
+                        sublabel: "Continue to Section 4 (required), then Section 5, Section 6 & 7.",
                         badge: "Team",
                       },
                     ]}
                   />
                 </FormField>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <FormField label="A2. How did you hear about ACTSmart?" optional>
-                    <Select
-                      options={HEAR_CHANNELS}
-                      value={hearAbout}
-                      onChange={(e) => setHearAbout(e.target.value)}
-                      placeholder="Select channel..."
-                    />
-                    {hearAbout === "Other" && (
-                      <Input
-                        className="mt-2"
-                        placeholder="Please specify..."
-                        value={hearAboutOther}
-                        onChange={(e) => setHearAboutOther(e.target.value)}
-                      />
-                    )}
-                  </FormField>
-
-                  <FormField
-                    label="A3. Have you joined an ACTSmart program before?"
-                    required
-                    error={fieldErrors["joinedBefore"]?.[0]}
-                  >
-                    <Select
-                      options={["No", "Yes"]}
-                      value={joinedBefore}
-                      onChange={(e) => setJoinedBefore(e.target.value)}
-                      placeholder="Select..."
-                    />
-                  </FormField>
-                </div>
-              </SectionGroup>
-
-              {/* Section 3: Applicant Profile (Individual or Team Leader) */}
-              <SectionGroup
-                step="2"
-                title={registrationType === "Individual" ? "Applicant Profile" : "Team Leader Profile"}
-                subtitle={
-                  registrationType === "Individual"
-                    ? "Tell us about your academic, professional, and personal background"
-                    : "The team leader serves as our main contact point"
-                }
-              >
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <FormField label="Full Name" required error={fieldErrors["fullName"]?.[0]}>
-                    <Input
-                      placeholder="e.g. Sokha Chan"
-                      value={fullName}
-                      onChange={(e) => setFullName(e.target.value)}
-                    />
-                  </FormField>
-
-                  <FormField label="Gender" required error={fieldErrors["gender"]?.[0]}>
-                    <Select
-                      options={["Female", "Male", "Prefer not to say", "Other"]}
-                      value={gender}
-                      onChange={(e) => setGender(e.target.value)}
-                      placeholder="Select gender..."
-                    />
-                  </FormField>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <FormField label="Email Address" required error={fieldErrors["email"]?.[0]}>
-                    <Input
-                      type="email"
-                      placeholder="e.g. sokha@example.com"
-                      value={email}
-                      onChange={(e) => setEmail(e.target.value)}
-                    />
-                  </FormField>
-
-                  <FormField
-                    label="Phone Number (Telegram)"
-                    required
-                    description="Used for interview notifications and cohort announcements"
-                    error={fieldErrors["phone"]?.[0]}
-                  >
-                    <Input
-                      type="tel"
-                      placeholder="e.g. 012 345 678"
-                      value={phone}
-                      onChange={(e) => setPhone(e.target.value)}
-                    />
-                  </FormField>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <FormField label="Province or City" required error={fieldErrors["province"]?.[0]}>
-                    <Select
-                      options={CAMBODIA_PROVINCES}
-                      value={province}
-                      onChange={(e) => setProvince(e.target.value)}
-                      placeholder="Select province/city..."
-                    />
-                  </FormField>
-
-                  <FormField label="Primary University" required error={fieldErrors["university"]?.[0]}>
-                    <Select
-                      options={CAMBODIAN_UNIVERSITIES}
-                      value={university}
-                      onChange={(e) => setUniversity(e.target.value)}
-                      placeholder="Select university..."
-                    />
-                    {university === "Other" && (
-                      <Input
-                        className="mt-2"
-                        placeholder="Please specify university name"
-                        value={universityOther}
-                        onChange={(e) => setUniversityOther(e.target.value)}
-                      />
-                    )}
-                  </FormField>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                  <FormField label="Major" required error={fieldErrors["major"]?.[0]}>
-                    <Input
-                      placeholder="e.g. Computer Science"
-                      value={major}
-                      onChange={(e) => setMajor(e.target.value)}
-                    />
-                  </FormField>
-
-                  <FormField label="Year of Study" required error={fieldErrors["yearOfStudy"]?.[0]}>
-                    <Select
-                      options={["Year 1", "Year 2", "Year 3", "Year 4", "Postgraduate / Alumni"]}
-                      value={yearOfStudy}
-                      onChange={(e) => setYearOfStudy(e.target.value)}
-                      placeholder="Select year..."
-                    />
-                  </FormField>
-
-                  <FormField label="Expected Graduation" required error={fieldErrors["expectedGraduation"]?.[0]}>
-                    <Select
-                      options={["2024", "2025", "2026", "2027", "2028", "2029+"]}
-                      value={expectedGraduation}
-                      onChange={(e) => setExpectedGraduation(e.target.value)}
-                      placeholder="Year..."
-                    />
-                  </FormField>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <FormField label="Secondary University, Major &amp; Year" optional>
-                    <Input
-                      placeholder="If studying dual degrees"
-                      value={secondaryUniversity}
-                      onChange={(e) => setSecondaryUniversity(e.target.value)}
-                    />
-                  </FormField>
-
-                  <FormField label="Current Internship or Part-time Job" optional>
-                    <Input
-                      placeholder="Organization and position"
-                      value={currentJob}
-                      onChange={(e) => setCurrentJob(e.target.value)}
-                    />
-                  </FormField>
-                </div>
-
-                <FormField label="LinkedIn or Portfolio Link" optional>
-                  <Input
-                    type="url"
-                    placeholder="https://linkedin.com/in/username"
-                    value={linkedinUrl}
-                    onChange={(e) => setLinkedinUrl(e.target.value)}
-                  />
-                </FormField>
-
                 <FormField
-                  label="Personal &amp; Professional Background"
-                  required
-                  description="Describe your academic experiences, volunteer involvement, and relevant responsibilities."
-                  maxWords={200}
-                  currentWords={countWords(background)}
-                  error={fieldErrors["background"]?.[0]}
+                  asFieldset
+                  label="Before we kick things off, how did you hear about ACTSmart?"
+                  optional
+                  description="Select all that apply."
                 >
-                  <Textarea
-                    rows={4}
-                    placeholder="Describe institution name, timeline, role, and key lessons gained..."
-                    value={background}
-                    onChange={(e) => setBackground(e.target.value)}
-                  />
-                </FormField>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <FormField label="Your Core Role in a Startup Team" required error={fieldErrors["startupRole"]?.[0]}>
-                    <Select
-                      options={TEAM_ROLES}
-                      value={startupRole}
-                      onChange={(e) => setStartupRole(e.target.value)}
-                      placeholder="Select your focus role..."
-                    />
-                    {startupRole === "Other" && (
-                      <Input
-                        className="mt-2"
-                        placeholder="Specify role..."
-                        value={startupRoleOther}
-                        onChange={(e) => setStartupRoleOther(e.target.value)}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-1 bg-gray-50/70 border border-brand-line rounded-xl p-3.5">
+                    {HEAR_CHANNELS.map((channel) => (
+                      <Checkbox
+                        key={channel}
+                        label={channel === "Other" ? "Other (please specify)" : channel}
+                        checked={hearAbout.includes(channel)}
+                        onChange={() => toggleHearChannel(channel)}
                       />
-                    )}
-                  </FormField>
-
-                  <FormField label="Primary Industry Interest" required error={fieldErrors["industryInterest"]?.[0]}>
-                    <Select
-                      options={STARTUP_INDUSTRIES}
-                      value={industryInterest}
-                      onChange={(e) => setIndustryInterest(e.target.value)}
-                      placeholder="Select sector..."
-                    />
-                  </FormField>
-                </div>
-
-                <FormField
-                  label="Core Role &amp; Skills"
-                  required
-                  description="Based on your selected role, describe your concrete skills and at least one example where you applied them successfully."
-                  maxWords={100}
-                  currentWords={countWords(coreSkills)}
-                  error={fieldErrors["coreSkills"]?.[0]}
-                >
-                  <Textarea
-                    rows={3}
-                    placeholder="e.g. Product design, coding prototypes, financial modeling..."
-                    value={coreSkills}
-                    onChange={(e) => setCoreSkills(e.target.value)}
-                  />
-                </FormField>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <FormField label="Currently in any other business program?" required>
-                    <Select
-                      options={["No", "Yes"]}
-                      value={hasCurrentPrograms}
-                      onChange={(e) => setHasCurrentPrograms(e.target.value)}
-                      placeholder="Select..."
-                    />
-                    {hasCurrentPrograms === "Yes" && (
-                      <Input
-                        className="mt-2"
-                        placeholder="List program(s) and your role"
-                        value={currentProgramsDetail}
-                        onChange={(e) => setCurrentProgramsDetail(e.target.value)}
-                      />
-                    )}
-                  </FormField>
-
-                  <FormField label="Participated in business programs in the past?" required>
-                    <Select
-                      options={["No", "Yes"]}
-                      value={hasPastPrograms}
-                      onChange={(e) => setHasPastPrograms(e.target.value)}
-                      placeholder="Select..."
-                    />
-                    {hasPastPrograms === "Yes" && (
-                      <Input
-                        className="mt-2"
-                        placeholder="List programs and key achievements"
-                        value={pastProgramsDetail}
-                        onChange={(e) => setPastProgramsDetail(e.target.value)}
-                      />
-                    )}
-                  </FormField>
-                </div>
-
-                {registrationType === "Individual" && (
-                  <FormField label="Open to being matched with teammates from other universities?" required>
-                    <Select
-                      options={["Yes, open to teammate matching", "No, prefer working solo or with specific people"]}
-                      value={openToMatch}
-                      onChange={(e) => setOpenToMatch(e.target.value)}
-                      placeholder="Select matching preference..."
-                    />
-                    {openToMatch?.startsWith("Yes") && (
-                      <Input
-                        className="mt-2"
-                        placeholder="What complementary skills are you looking for in teammates?"
-                        value={matchSkillsNeeded}
-                        onChange={(e) => setMatchSkillsNeeded(e.target.value)}
-                      />
-                    )}
-                  </FormField>
-                )}
-
-                {/* Disability & Accessibility section */}
-                <div className="mt-6 pt-5 border-t border-brand-lineLight">
-                  <h4 className="text-xs font-bold uppercase tracking-wider text-brand-blue mb-1">
-                    Disability &amp; Accessibility Support (Optional)
-                  </h4>
-                  <p className="text-xs text-brand-muted leading-relaxed mb-4">
-                    We ask this to make our programs fully inclusive. Your answer is confidential, will not affect selection, and is solely used for aggregate planning and accommodation.
-                  </p>
-
-                  <div className="space-y-3">
-                    <FormField label="Do you identify as a person with a disability?" optional>
-                      <Select
-                        options={["No", "Yes", "Prefer not to say"]}
-                        value={disabilityStatus}
-                        onChange={(e) => setDisabilityStatus(e.target.value)}
-                        placeholder="Select..."
-                      />
-                    </FormField>
-
-                    {disabilityStatus === "Yes" && (
-                      <div className="space-y-3 pl-3 border-l-2 border-brand-line">
-                        <label className="text-xs font-bold text-brand-blue block">
-                          If yes, which best describes your accommodation needs? (Select all that apply)
-                        </label>
-                        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-xs">
-                          {["Visual", "Hearing", "Physical or Mobility", "Speech", "Learning / Neurodivergent"].map((item) => (
-                            <Checkbox
-                              key={item}
-                              label={item}
-                              checked={disabilityTypes.includes(item)}
-                              onChange={() => toggleDisabilityType(item)}
-                            />
-                          ))}
-                        </div>
-                        <Input
-                          placeholder="Any specific arrangement (wheelchair access, large print, quiet space, extra time)?"
-                          value={accessibilityNeeds}
-                          onChange={(e) => setAccessibilityNeeds(e.target.value)}
-                        />
-                      </div>
-                    )}
+                    ))}
                   </div>
-                </div>
+                  {hearAbout.includes("Other") && (
+                    <Input
+                      className="mt-2"
+                      placeholder="Please specify how you heard about ACTSmart..."
+                      value={hearAboutOther}
+                      onChange={(e) => setHearAboutOther(e.target.value)}
+                    />
+                  )}
+                </FormField>
+
+                <FormField
+                  label="A3. Have you joined an ACTSmart program before?"
+                  htmlFor="student-joinedBefore"
+                  required
+                  error={getError("joinedBefore") || getError("joinedBeforeDetail")}
+                >
+                  <Select
+                    id="student-joinedBefore"
+                    name="joinedBefore"
+                    options={["No", "Yes"]}
+                    value={joinedBefore}
+                    hasError={Boolean(getError("joinedBefore"))}
+                    onChange={(e) => setJoinedBefore(e.target.value)}
+                    placeholder="Select Yes or No..."
+                  />
+                  {joinedBefore === "Yes" && (
+                    <Input
+                      className="mt-2"
+                      placeholder="If yes, which year and program?"
+                      value={joinedBeforeDetail}
+                      hasError={Boolean(getError("joinedBeforeDetail"))}
+                      onChange={(e) => setJoinedBeforeDetail(e.target.value)}
+                    />
+                  )}
+                </FormField>
               </SectionGroup>
 
-              {/* Individual Track: About Your Idea */}
+              {/* INDIVIDUAL FLOW: Section 3 (Profile + Idea) */}
               {registrationType === "Individual" && (
                 <SectionGroup
                   step="3"
-                  title="About Your Startup Idea"
-                  subtitle="Help us understand your innovative solution and the problem you are solving"
+                  title="Individual Applicant Profile & Idea"
+                  subtitle="Individuals only. Team applicants provide profile details in Section 5."
                 >
-                  <FormField
-                    label="B20. Startup or Idea Name"
-                    required
-                    description="If you do not have a confirmed brand name yet, use a temporary working title."
-                    error={fieldErrors["ideaName"]?.[0]}
-                  >
-                    <Input
-                      placeholder="e.g. EcoSmart Solutions"
-                      value={ideaName}
-                      onChange={(e) => setIdeaName(e.target.value)}
-                    />
-                  </FormField>
+                  {renderApplicantProfileFields(false)}
 
-                  <FormField
-                    label="B21. Describe your idea in 1–2 sentences"
-                    required
-                    description="What is it, and what does it do?"
-                    maxWords={50}
-                    currentWords={countWords(ideaDescription)}
-                  >
-                    <Textarea
-                      rows={2}
-                      placeholder="Concise summary of your idea..."
-                      value={ideaDescription}
-                      onChange={(e) => setIdeaDescription(e.target.value)}
-                    />
-                  </FormField>
-
-                  <FormField
-                    label="B22. What problem are you trying to solve?"
-                    required
-                    description="Describe the problem clearly and explain why it matters."
-                    maxWords={150}
-                    currentWords={countWords(problemStatement)}
-                  >
-                    <Textarea
-                      rows={3}
-                      placeholder="State the core pain point..."
-                      value={problemStatement}
-                      onChange={(e) => setProblemStatement(e.target.value)}
-                    />
-                  </FormField>
-
-                  <FormField
-                    label="B23. Who experiences this problem?"
-                    required
-                    description="Who are your target users or paying customers?"
-                    maxWords={100}
-                    currentWords={countWords(targetUsers)}
-                  >
-                    <Textarea
-                      rows={2}
-                      placeholder="Target demographic / customer persona..."
-                      value={targetUsers}
-                      onChange={(e) => setTargetUsers(e.target.value)}
-                    />
-                  </FormField>
-
-                  <FormField
-                    label="B24. What is your solution?"
-                    required
-                    description="How does your idea solve the problem effectively?"
-                    maxWords={150}
-                    currentWords={countWords(solution)}
-                  >
-                    <Textarea
-                      rows={3}
-                      placeholder="Detail your proposed product or service..."
-                      value={solution}
-                      onChange={(e) => setSolution(e.target.value)}
-                    />
-                  </FormField>
-
-                  <FormField
-                    label="B25. How is it different from existing alternatives?"
-                    required
-                    description="What do people use today, and why would they choose your idea instead?"
-                    maxWords={100}
-                    currentWords={countWords(differentiation)}
-                  >
-                    <Textarea
-                      rows={2}
-                      placeholder="Your unique value proposition and competitive edge..."
-                      value={differentiation}
-                      onChange={(e) => setDifferentiation(e.target.value)}
-                    />
-                  </FormField>
-
-                  <FormField label="B26. What stage is your idea currently at?" required>
-                    <Select
-                      options={STARTUP_STAGES}
-                      value={stage}
-                      onChange={(e) => setStage(e.target.value)}
-                      placeholder="Select current maturity stage..."
-                    />
-                  </FormField>
-
-                  <FormField
-                    label="B27. What do you hope to achieve through ACTSmart?"
-                    required
-                    description="What kind of support do you need most (mentorship, seed fund, validation)?"
-                    maxWords={150}
-                    currentWords={countWords(programGoals)}
-                  >
-                    <Textarea
-                      rows={3}
-                      placeholder="Your expected program outcomes..."
-                      value={programGoals}
-                      onChange={(e) => setProgramGoals(e.target.value)}
-                    />
-                  </FormField>
-                </SectionGroup>
-              )}
-
-              {/* Team Track: Sections 4 & 5 */}
-              {registrationType === "Team" && (
-                <>
-                  <SectionGroup
-                    step="3"
-                    title="About Your Tech Startup"
-                    subtitle="Detailed proposal for your team startup venture"
-                  >
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                      <FormField label="C1. Startup or Team Name" required>
-                        <Input
-                          placeholder="e.g. AgriBotics Cambodia"
-                          value={teamName}
-                          onChange={(e) => setTeamName(e.target.value)}
-                        />
-                      </FormField>
-
-                      <FormField label="C8. Industry Sector" required>
-                        <Select
-                          options={STARTUP_INDUSTRIES}
-                          value={industryInterest}
-                          onChange={(e) => setIndustryInterest(e.target.value)}
-                          placeholder="Select industry..."
-                        />
-                      </FormField>
-                    </div>
+                  {/* About Your Idea (B20–B27) */}
+                  <div className="mt-8 pt-6 border-t border-brand-line">
+                    <h3 className="text-sm font-bold uppercase tracking-wider text-brand-blue mb-1">
+                      About Your Idea
+                    </h3>
+                    <p className="text-xs text-brand-muted mb-5">
+                      Required for individuals. Tell us about your idea so we can understand it.
+                    </p>
 
                     <FormField
-                      label="C2. Describe your startup in 1–2 sentences"
+                      label="B20. Startup or idea name"
+                      htmlFor="ind-ideaName"
                       required
+                      description="If you do not have a name yet, write a temporary name."
+                      error={getError("ideaName")}
+                    >
+                      <Input
+                        id="ind-ideaName"
+                        placeholder="e.g. EcoSmart Solutions"
+                        value={ideaName}
+                        hasError={Boolean(getError("ideaName"))}
+                        onChange={(e) => setIdeaName(e.target.value)}
+                      />
+                    </FormField>
+
+                    <FormField
+                      label="B21. Describe your idea in 1–2 sentences"
+                      htmlFor="ind-ideaDesc"
+                      required
+                      description="What is it, and what does it do?"
                       maxWords={50}
                       currentWords={countWords(ideaDescription)}
+                      error={getError("ideaDescription")}
                     >
                       <Textarea
+                        id="ind-ideaDesc"
                         rows={2}
-                        placeholder="What is your product and who is it for?"
+                        placeholder="Concise summary of your idea..."
                         value={ideaDescription}
+                        hasError={Boolean(getError("ideaDescription"))}
                         onChange={(e) => setIdeaDescription(e.target.value)}
                       />
                     </FormField>
 
                     <FormField
-                      label="C3. What problem or pain point are you solving?"
+                      label="B22. What problem are you trying to solve?"
+                      htmlFor="ind-problem"
                       required
-                      maxWords={150}
+                      description="Describe the problem clearly and explain why it matters."
+                      maxWords={100}
                       currentWords={countWords(problemStatement)}
+                      error={getError("problemStatement")}
                     >
                       <Textarea
+                        id="ind-problem"
                         rows={3}
-                        placeholder="Explain the problem and why it matters..."
+                        placeholder="State the core problem and why it matters..."
                         value={problemStatement}
+                        hasError={Boolean(getError("problemStatement"))}
+                        onChange={(e) => setProblemStatement(e.target.value)}
+                      />
+                    </FormField>
+
+                    <FormField
+                      label="B23. Who experiences this problem?"
+                      htmlFor="ind-targetUsers"
+                      required
+                      description="Who are your target users or customers?"
+                      maxWords={100}
+                      currentWords={countWords(targetUsers)}
+                      error={getError("targetUsers")}
+                    >
+                      <Textarea
+                        id="ind-targetUsers"
+                        rows={2}
+                        placeholder="Target users or customers..."
+                        value={targetUsers}
+                        hasError={Boolean(getError("targetUsers"))}
+                        onChange={(e) => setTargetUsers(e.target.value)}
+                      />
+                    </FormField>
+
+                    <FormField
+                      label="B24. What is your solution?"
+                      htmlFor="ind-solution"
+                      required
+                      description="How does your idea solve the problem?"
+                      maxWords={100}
+                      currentWords={countWords(solution)}
+                      error={getError("solution")}
+                    >
+                      <Textarea
+                        id="ind-solution"
+                        rows={3}
+                        placeholder="Detail how your idea solves the problem..."
+                        value={solution}
+                        hasError={Boolean(getError("solution"))}
+                        onChange={(e) => setSolution(e.target.value)}
+                      />
+                    </FormField>
+
+                    <FormField
+                      label="B25. How is it different from what already exists?"
+                      htmlFor="ind-diff"
+                      required
+                      description="What do people use today, and why would they choose your idea instead?"
+                      maxWords={100}
+                      currentWords={countWords(differentiation)}
+                      error={getError("differentiation")}
+                    >
+                      <Textarea
+                        id="ind-diff"
+                        rows={2}
+                        placeholder="Existing alternatives and your key difference..."
+                        value={differentiation}
+                        hasError={Boolean(getError("differentiation"))}
+                        onChange={(e) => setDifferentiation(e.target.value)}
+                      />
+                    </FormField>
+
+                    <FormField
+                      asFieldset
+                      label="B26. What stage is your idea at?"
+                      required
+                      error={getError("stage")}
+                    >
+                      <RadioGroup
+                        name="ind-stage"
+                        options={STARTUP_STAGES}
+                        value={stage}
+                        hasError={Boolean(getError("stage"))}
+                        onChange={setStage}
+                      />
+                    </FormField>
+
+                    <FormField
+                      label="B27. What do you hope to achieve through this program?"
+                      htmlFor="ind-goals"
+                      required
+                      description="What kind of support do you need most?"
+                      maxWords={100}
+                      currentWords={countWords(programGoals)}
+                      error={getError("programGoals")}
+                    >
+                      <Textarea
+                        id="ind-goals"
+                        rows={3}
+                        placeholder="Your expected outcomes and support needs..."
+                        value={programGoals}
+                        hasError={Boolean(getError("programGoals"))}
+                        onChange={(e) => setProgramGoals(e.target.value)}
+                      />
+                    </FormField>
+                  </div>
+                </SectionGroup>
+              )}
+
+              {/* TEAM FLOW: Section 4 (About Your Tech Startup) & Section 5 (Team Info) */}
+              {registrationType === "Team" && (
+                <>
+                  <SectionGroup
+                    step="4"
+                    title="About Your Tech Startup"
+                    subtitle="Required for teams. Provide clear details about your startup idea and progress."
+                  >
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      <FormField
+                        label="C1. Startup or idea name"
+                        htmlFor="team-ideaName"
+                        required
+                        description="If you do not have a name yet, write a temporary name."
+                        error={getError("ideaName")}
+                      >
+                        <Input
+                          id="team-ideaName"
+                          placeholder="e.g. AgriBotics Cambodia"
+                          value={ideaName}
+                          hasError={Boolean(getError("ideaName"))}
+                          onChange={(e) => setIdeaName(e.target.value)}
+                        />
+                      </FormField>
+
+                      <FormField
+                        label="C8. Which industry best describes your idea?"
+                        htmlFor="team-industry"
+                        required
+                        error={getError("industryInterest") || getError("industryInterestOther")}
+                      >
+                        <Select
+                          id="team-industry"
+                          options={STARTUP_INDUSTRIES}
+                          value={industryInterest}
+                          hasError={Boolean(getError("industryInterest"))}
+                          onChange={(e) => setIndustryInterest(e.target.value)}
+                          placeholder="Select industry..."
+                        />
+                        {industryInterest === "Other" && (
+                          <Input
+                            className="mt-2"
+                            placeholder="Please specify industry..."
+                            value={industryInterestOther}
+                            hasError={Boolean(getError("industryInterestOther"))}
+                            onChange={(e) => setIndustryInterestOther(e.target.value)}
+                          />
+                        )}
+                      </FormField>
+                    </div>
+
+                    <FormField
+                      label="C2. Describe your idea in 1–2 sentences"
+                      htmlFor="team-ideaDesc"
+                      required
+                      description="What is it, and what does it do?"
+                      maxWords={50}
+                      currentWords={countWords(ideaDescription)}
+                      error={getError("ideaDescription")}
+                    >
+                      <Textarea
+                        id="team-ideaDesc"
+                        rows={2}
+                        placeholder="What is your startup idea and what does it do?"
+                        value={ideaDescription}
+                        hasError={Boolean(getError("ideaDescription"))}
+                        onChange={(e) => setIdeaDescription(e.target.value)}
+                      />
+                    </FormField>
+
+                    <FormField
+                      label="C3. What problem or pain point are you trying to solve?"
+                      htmlFor="team-problem"
+                      required
+                      description="Describe the problem clearly and explain why it matters."
+                      maxWords={100}
+                      currentWords={countWords(problemStatement)}
+                      error={getError("problemStatement")}
+                    >
+                      <Textarea
+                        id="team-problem"
+                        rows={3}
+                        placeholder="Describe the problem and why it matters..."
+                        value={problemStatement}
+                        hasError={Boolean(getError("problemStatement"))}
                         onChange={(e) => setProblemStatement(e.target.value)}
                       />
                     </FormField>
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                       <FormField
-                        label="C4. Who are your target customers?"
+                        label="C4. Who experiences this problem? Who are your target customers or users?"
+                        htmlFor="team-targetUsers"
                         required
                         maxWords={100}
                         currentWords={countWords(targetUsers)}
+                        error={getError("targetUsers")}
                       >
                         <Textarea
-                          rows={2}
-                          placeholder="Target market and customer profile..."
+                          id="team-targetUsers"
+                          rows={3}
+                          placeholder="Target customers or user profile..."
                           value={targetUsers}
+                          hasError={Boolean(getError("targetUsers"))}
                           onChange={(e) => setTargetUsers(e.target.value)}
                         />
                       </FormField>
 
                       <FormField
                         label="C5. What is your solution?"
+                        htmlFor="team-solution"
                         required
-                        maxWords={150}
+                        description="How does your idea solve the problem?"
+                        maxWords={100}
                         currentWords={countWords(solution)}
+                        error={getError("solution")}
                       >
                         <Textarea
-                          rows={2}
-                          placeholder="How your product solves the issue..."
+                          id="team-solution"
+                          rows={3}
+                          placeholder="Explain how your product or service solves the problem..."
                           value={solution}
+                          hasError={Boolean(getError("solution"))}
                           onChange={(e) => setSolution(e.target.value)}
                         />
                       </FormField>
@@ -1001,200 +1412,312 @@ export default function StudentRegistrationPage() {
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                       <FormField
-                        label="C6. Differentiation &amp; Competitor Advantage"
+                        label="C6. How is your idea different from what already exists?"
+                        htmlFor="team-diff"
                         required
+                        description="What do people use today, and why would they choose your idea instead?"
                         maxWords={100}
                         currentWords={countWords(differentiation)}
+                        error={getError("differentiation")}
                       >
                         <Textarea
-                          rows={2}
-                          placeholder="Why choose you over alternatives..."
+                          id="team-diff"
+                          rows={3}
+                          placeholder="Alternatives and why customers would choose yours..."
                           value={differentiation}
+                          hasError={Boolean(getError("differentiation"))}
                           onChange={(e) => setDifferentiation(e.target.value)}
                         />
                       </FormField>
 
                       <FormField
                         label="C7. How do you plan to make money?"
+                        htmlFor="team-revenue"
                         required
-                        description="Revenue model (subscriptions, commissions, direct sales, etc.)"
+                        description="Describe your revenue model, even if it is an early guess."
                         maxWords={100}
                         currentWords={countWords(revenueModel)}
+                        error={getError("revenueModel")}
                       >
                         <Textarea
-                          rows={2}
-                          placeholder="Revenue model description..."
+                          id="team-revenue"
+                          rows={3}
+                          placeholder="Subscriptions, commissions, direct sales, freemium..."
                           value={revenueModel}
+                          hasError={Boolean(getError("revenueModel"))}
                           onChange={(e) => setRevenueModel(e.target.value)}
                         />
                       </FormField>
                     </div>
 
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                      <FormField label="C9. Startup Maturity Stage" required>
-                        <Select
-                          options={STARTUP_STAGES}
-                          value={stage}
-                          onChange={(e) => setStage(e.target.value)}
-                          placeholder="Select stage..."
-                        />
-                      </FormField>
+                    <FormField
+                      asFieldset
+                      label="C9. What stage is your idea at?"
+                      required
+                      error={getError("stage")}
+                    >
+                      <RadioGroup
+                        name="team-stage"
+                        options={STARTUP_STAGES}
+                        value={stage}
+                        hasError={Boolean(getError("stage"))}
+                        onChange={setStage}
+                      />
+                    </FormField>
 
-                      <FormField
-                        label="C10. Progress Made So Far"
-                        required
-                        maxWords={100}
-                        currentWords={countWords(teamProgress)}
-                      >
-                        <Input
-                          placeholder="e.g. prototype, 20 interviews, early users, or 'None yet'"
-                          value={teamProgress}
-                          onChange={(e) => setTeamProgress(e.target.value)}
-                        />
-                      </FormField>
-                    </div>
+                    <FormField
+                      label="C10. What progress have you made so far?"
+                      htmlFor="team-progress"
+                      required
+                      description='For example: customer interviews, a prototype, pilot users or early revenue. Write "none yet" if you are just starting.'
+                      maxWords={100}
+                      currentWords={countWords(teamProgress)}
+                      error={getError("teamProgress")}
+                    >
+                      <Textarea
+                        id="team-progress"
+                        rows={2}
+                        placeholder='e.g. 20 customer interviews, clickable prototype, or "None yet"'
+                        value={teamProgress}
+                        hasError={Boolean(getError("teamProgress"))}
+                        onChange={(e) => setTeamProgress(e.target.value)}
+                      />
+                    </FormField>
 
                     <FormField
                       label="C11. Why do you want to join the ACTSmart incubation program?"
+                      htmlFor="team-whyJoin"
                       required
-                      description="Please state at least three specific reasons (mentorship, seed fund, facilities, network)."
-                      maxWords={150}
+                      description="What kind of support are you seeking (mentorship, funding, connections, knowledge)? Please give at least three specific reasons."
+                      maxWords={100}
                       currentWords={countWords(whyJoinTeam)}
+                      error={getError("whyJoinTeam")}
                     >
                       <Textarea
+                        id="team-whyJoin"
                         rows={3}
                         placeholder="1. ..., 2. ..., 3. ..."
                         value={whyJoinTeam}
+                        hasError={Boolean(getError("whyJoinTeam"))}
                         onChange={(e) => setWhyJoinTeam(e.target.value)}
                       />
                     </FormField>
 
                     <FormField
-                      label="C12. Why should ACTSmart select your team?"
+                      label="C12. Why should ACTSmart select you or your team?"
+                      htmlFor="team-whySelect"
                       required
-                      description="Please highlight at least three unique strengths of your team."
-                      maxWords={150}
+                      description="Please give at least three specific reasons."
+                      maxWords={100}
                       currentWords={countWords(whySelectTeam)}
+                      error={getError("whySelectTeam")}
                     >
                       <Textarea
+                        id="team-whySelect"
                         rows={3}
                         placeholder="1. ..., 2. ..., 3. ..."
                         value={whySelectTeam}
+                        hasError={Boolean(getError("whySelectTeam"))}
                         onChange={(e) => setWhySelectTeam(e.target.value)}
                       />
                     </FormField>
 
                     <FormField
-                      label="C13. Business Plan or Pitch Deck Document Link"
+                      label="C13. Business plan or pitch document"
+                      htmlFor="team-pitchUrl"
                       optional
-                      description="Upload to Google Drive / OneDrive and share the accessible link (shared with p.proeun@aupptechcenter.com)."
+                      description="Upload to Google Drive and share the link. Make sure it is accessible to p.proeun@aupptechcenter.com. If you have trouble uploading, contact Telegram 096 369 9669."
+                      error={getError("businessPlanUrl")}
                     >
                       <Input
+                        id="team-pitchUrl"
                         type="url"
+                        autoCorrect="off"
+                        autoCapitalize="none"
+                        spellCheck={false}
                         placeholder="https://drive.google.com/..."
                         value={businessPlanUrl}
+                        hasError={Boolean(getError("businessPlanUrl"))}
                         onChange={(e) => setBusinessPlanUrl(e.target.value)}
                       />
                     </FormField>
                   </SectionGroup>
 
-                  {/* Section 5: Team Overview & Members */}
+                  {/* Section 5: Team Information */}
                   <SectionGroup
-                    step="4"
-                    title="Team Overview &amp; Members"
-                    subtitle="Information regarding the co-founding members"
+                    step="5"
+                    title="Team Information"
+                    subtitle="Teams only. The team leader completes this section for the whole team."
                   >
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                      <FormField
-                        label="D2. Total Team Size (including Team Leader)"
-                        required
-                        description="Eligible range: 2 to 4 members"
-                      >
-                        <Select
-                          options={[
-                            { value: "2", label: "2 members (Team Leader + 1 Member)" },
-                            { value: "3", label: "3 members (Team Leader + 2 Members)" },
-                            { value: "4", label: "4 members (Team Leader + 3 Members)" },
-                          ]}
-                          value={String(teamSize)}
-                          onChange={(e) => handleTeamSizeChange(Number(e.target.value))}
-                        />
-                      </FormField>
+                    {/* Part 1: Team Overview */}
+                    <div className="mb-8">
+                      <h3 className="text-sm font-bold uppercase tracking-wider text-brand-blue mb-4 pb-2 border-b border-brand-lineLight">
+                        Part 1: Team Overview
+                      </h3>
 
-                      <FormField
-                        label="D5. Hours per week each member can dedicate"
-                        required
-                      >
-                        <Input
-                          placeholder="e.g. 15-20 hours/week"
-                          value={hoursPerWeek}
-                          onChange={(e) => setHoursPerWeek(e.target.value)}
-                        />
-                      </FormField>
-                    </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <FormField
+                          label="D1. Team name"
+                          htmlFor="team-name"
+                          required
+                          description="Use a temporary name if you do not have one yet."
+                          error={getError("teamName")}
+                        >
+                          <Input
+                            id="team-name"
+                            placeholder="e.g. Team Nova"
+                            value={teamName}
+                            hasError={Boolean(getError("teamName"))}
+                            onChange={(e) => setTeamName(e.target.value)}
+                          />
+                        </FormField>
 
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                      <FormField
-                        label="D3. How did your team come together?"
-                        required
-                        maxWords={75}
-                        currentWords={countWords(teamOrigin)}
-                      >
-                        <Textarea
-                          rows={2}
-                          placeholder="How long have you known or worked with each other?"
-                          value={teamOrigin}
-                          onChange={(e) => setTeamOrigin(e.target.value)}
-                        />
-                      </FormField>
-
-                      <FormField
-                        label="D4. What skills does your team have, and what gaps exist?"
-                        required
-                        maxWords={100}
-                        currentWords={countWords(teamSkillsGaps)}
-                      >
-                        <Textarea
-                          rows={2}
-                          placeholder="e.g. strong tech development, need marketing guidance"
-                          value={teamSkillsGaps}
-                          onChange={(e) => setTeamSkillsGaps(e.target.value)}
-                        />
-                      </FormField>
-                    </div>
-
-                    {/* Dynamic Member Cards */}
-                    <div className="mt-6 space-y-6">
-                      <div className="flex items-center justify-between border-b border-brand-line pb-2">
-                        <h4 className="text-sm font-bold text-brand-blue uppercase tracking-wider">
-                          Co-Founding Members (Member 2 to {teamSize})
-                        </h4>
-                        <span className="text-xs text-brand-muted">
-                          {members.length} {members.length === 1 ? "member" : "members"} to provide details for
-                        </span>
+                        <FormField
+                          label="D2. Current team size, including the team leader"
+                          htmlFor="team-size"
+                          required
+                          description="Teams must have 2–4 members."
+                          error={getError("teamSize")}
+                        >
+                          <Select
+                            id="team-size"
+                            options={[
+                              { value: "2", label: "2 members (Team Leader + 1 Member)" },
+                              { value: "3", label: "3 members (Team Leader + 2 Members)" },
+                              { value: "4", label: "4 members (Team Leader + 3 Members)" },
+                            ]}
+                            value={String(teamSize)}
+                            onChange={(e) => handleTeamSizeChange(Number(e.target.value))}
+                          />
+                        </FormField>
                       </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <FormField
+                          label="D3. How did your team come together?"
+                          htmlFor="team-origin"
+                          required
+                          description="How long have you known or worked with each other?"
+                          maxWords={75}
+                          currentWords={countWords(teamOrigin)}
+                          error={getError("teamOrigin")}
+                        >
+                          <Textarea
+                            id="team-origin"
+                            rows={2}
+                            placeholder="How you met and how long you have worked together..."
+                            value={teamOrigin}
+                            hasError={Boolean(getError("teamOrigin"))}
+                            onChange={(e) => setTeamOrigin(e.target.value)}
+                          />
+                        </FormField>
+
+                        <FormField
+                          label="D4. What skills does your team have, and are there any gaps?"
+                          htmlFor="team-gaps"
+                          required
+                          description="For example, do you have someone who can build the product?"
+                          maxWords={100}
+                          currentWords={countWords(teamSkillsGaps)}
+                          error={getError("teamSkillsGaps")}
+                        >
+                          <Textarea
+                            id="team-gaps"
+                            rows={2}
+                            placeholder="Existing team strengths and missing skills..."
+                            value={teamSkillsGaps}
+                            hasError={Boolean(getError("teamSkillsGaps"))}
+                            onChange={(e) => setTeamSkillsGaps(e.target.value)}
+                          />
+                        </FormField>
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <FormField
+                          label="D5a. Is every team member committed to the full program?"
+                          htmlFor="team-committed"
+                          required
+                          error={getError("teamCommitted")}
+                        >
+                          <Select
+                            id="team-committed"
+                            options={["Yes", "No"]}
+                            value={teamCommitted}
+                            hasError={Boolean(getError("teamCommitted"))}
+                            onChange={(e) => setTeamCommitted(e.target.value)}
+                            placeholder="Select Yes or No..."
+                          />
+                        </FormField>
+
+                        <FormField
+                          label="D5b. How many hours per week can each member dedicate?"
+                          htmlFor="team-hours"
+                          required
+                          error={getError("hoursPerWeek")}
+                        >
+                          <Input
+                            id="team-hours"
+                            placeholder="e.g. 15–20 hours/week per member"
+                            value={hoursPerWeek}
+                            hasError={Boolean(getError("hoursPerWeek"))}
+                            onChange={(e) => setHoursPerWeek(e.target.value)}
+                          />
+                        </FormField>
+                      </div>
+                    </div>
+
+                    {/* Part 2: Team Leader */}
+                    <div className="mb-8 pt-6 border-t border-brand-line">
+                      <h3 className="text-sm font-bold uppercase tracking-wider text-brand-blue mb-1">
+                        Part 2: Team Leader
+                      </h3>
+                      <p className="text-xs text-brand-muted mb-5">
+                        The team leader is our main contact. Complete the profile fields below.
+                      </p>
+
+                      {renderApplicantProfileFields(true)}
+                    </div>
+
+                    {/* Part 3: Team Members (E1–E12 + Accessibility) */}
+                    <div className="pt-6 border-t border-brand-line space-y-6">
+                      <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-brand-lineLight">
+                        <div>
+                          <h3 className="text-sm font-bold uppercase tracking-wider text-brand-blue">
+                            Part 3: Team Members
+                          </h3>
+                          <p className="text-xs text-brand-muted mt-0.5">
+                            Provide complete information for each additional member ({members.length} {members.length === 1 ? "member" : "members"}).
+                          </p>
+                        </div>
+                      </div>
+
+                      {getError("members") && (
+                        <p role="alert" className="text-xs font-medium text-brand-error">
+                          {getError("members")}
+                        </p>
+                      )}
 
                       {members.map((member, idx) => (
                         <div
                           key={idx}
-                          className="p-5 rounded-2xl bg-brand-skyLight/30 border border-brand-line space-y-4"
+                          className="p-5 rounded-xl bg-brand-skyLight/25 border border-brand-line space-y-4"
                         >
-                          <div className="flex items-center justify-between">
-                            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-brand-blue text-white text-xs font-bold">
-                              Member {idx + 2}
+                          <div className="flex items-center justify-between border-b border-brand-lineLight pb-2.5">
+                            <span className="inline-flex items-center px-3 py-1 rounded-full bg-brand-blue text-white text-xs font-bold">
+                              Member {idx + 1} (Team Member {idx + 2} of {teamSize})
                             </span>
-                            <span className="text-xs text-brand-muted">Team Member</span>
+                            <span className="text-xs text-brand-muted">Fields E1–E12</span>
                           </div>
 
                           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                            <FormField label="Full Name" required>
+                            <FormField label="E1. Full name" required>
                               <Input
                                 placeholder="Member full name"
                                 value={member.fullName}
                                 onChange={(e) => updateMember(idx, "fullName", e.target.value)}
                               />
                             </FormField>
-                            <FormField label="Gender" required>
+                            <FormField label="E2. Gender" required>
                               <Select
                                 options={["Female", "Male", "Prefer not to say", "Other"]}
                                 value={member.gender}
@@ -1205,17 +1728,21 @@ export default function StudentRegistrationPage() {
                           </div>
 
                           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                            <FormField label="Email Address" required>
+                            <FormField label="E3. Email address" required>
                               <Input
                                 type="email"
-                                placeholder="member@gmail.com"
+                                autoCorrect="off"
+                                autoCapitalize="none"
+                                spellCheck={false}
+                                placeholder="name@gmail.com"
                                 value={member.email}
                                 onChange={(e) => updateMember(idx, "email", e.target.value)}
                               />
                             </FormField>
-                            <FormField label="Phone (Telegram Number)" required>
+                            <FormField label="E4. Phone number (Telegram number)" required>
                               <Input
-                                placeholder="012 345 678"
+                                type="tel"
+                                placeholder="e.g. 012 345 678"
                                 value={member.phone}
                                 onChange={(e) => updateMember(idx, "phone", e.target.value)}
                               />
@@ -1223,46 +1750,175 @@ export default function StudentRegistrationPage() {
                           </div>
 
                           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                            <FormField label="University" required>
-                              <Input
-                                placeholder="University"
+                            <FormField label="E5. University" required>
+                              <Select
+                                options={CAMBODIAN_UNIVERSITIES}
                                 value={member.university}
                                 onChange={(e) => updateMember(idx, "university", e.target.value)}
+                                placeholder="Select university..."
                               />
+                              {member.university === "Other" && (
+                                <Input
+                                  className="mt-2"
+                                  placeholder="Specify university..."
+                                  value={member.universityOther}
+                                  onChange={(e) => updateMember(idx, "universityOther", e.target.value)}
+                                />
+                              )}
                             </FormField>
-                            <FormField label="Major" required>
+                            <FormField label="E6. Major" required>
                               <Input
                                 placeholder="Major"
                                 value={member.major}
                                 onChange={(e) => updateMember(idx, "major", e.target.value)}
                               />
                             </FormField>
-                            <FormField label="Year of Study" required>
+                            <FormField label="E7. Year of study" required>
                               <Select
-                                options={["Year 1", "Year 2", "Year 3", "Year 4", "Other"]}
+                                options={STUDENT_YEAR_OF_STUDY}
                                 value={member.yearOfStudy}
                                 onChange={(e) => updateMember(idx, "yearOfStudy", e.target.value)}
-                                placeholder="Year..."
+                                placeholder="Select year..."
                               />
+                              {member.yearOfStudy === "Other" && (
+                                <Input
+                                  className="mt-2"
+                                  placeholder="Specify level..."
+                                  value={member.yearOfStudyOther}
+                                  onChange={(e) => updateMember(idx, "yearOfStudyOther", e.target.value)}
+                                />
+                              )}
                             </FormField>
                           </div>
 
-                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                            <FormField label="Role in Team" required>
-                              <Select
-                                options={TEAM_ROLES}
-                                value={member.role}
-                                onChange={(e) => updateMember(idx, "role", e.target.value)}
-                                placeholder="Select role..."
-                              />
-                            </FormField>
-                            <FormField label="Core Skills &amp; Examples" required>
+                          <FormField label="E8. Role in the team" required>
+                            <Select
+                              options={TEAM_ROLES}
+                              value={member.role}
+                              onChange={(e) => updateMember(idx, "role", e.target.value)}
+                              placeholder="Select role..."
+                            />
+                            {member.role === "Other" && (
                               <Input
-                                placeholder="Specific skills brought to team"
-                                value={member.coreSkills}
-                                onChange={(e) => updateMember(idx, "coreSkills", e.target.value)}
+                                className="mt-2"
+                                placeholder="Specify role..."
+                                value={member.roleOther}
+                                onChange={(e) => updateMember(idx, "roleOther", e.target.value)}
                               />
+                            )}
+                          </FormField>
+
+                          <FormField
+                            label="E9. Personal and professional background"
+                            required
+                            description="Academic background, professional experience, and volunteer involvement (organization, timeline, role, key skills gained)."
+                            maxWords={200}
+                            currentWords={countWords(member.background)}
+                          >
+                            <Textarea
+                              rows={3}
+                              placeholder="Describe academic, work, and volunteer experiences..."
+                              value={member.background}
+                              onChange={(e) => updateMember(idx, "background", e.target.value)}
+                            />
+                          </FormField>
+
+                          <FormField
+                            label="E10. Core role and skills"
+                            required
+                            description="Based on the role selected in E8, describe specific skills and at least one concrete example."
+                            maxWords={100}
+                            currentWords={countWords(member.coreSkills)}
+                          >
+                            <Textarea
+                              rows={2}
+                              placeholder="Describe concrete skills and a successful application..."
+                              value={member.coreSkills}
+                              onChange={(e) => updateMember(idx, "coreSkills", e.target.value)}
+                            />
+                          </FormField>
+
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <FormField label="E11. Current business-related programs" required>
+                              <Select
+                                options={["No", "Yes"]}
+                                value={member.hasCurrentPrograms}
+                                onChange={(e) => updateMember(idx, "hasCurrentPrograms", e.target.value)}
+                                placeholder="Select Yes or No..."
+                              />
+                              {member.hasCurrentPrograms === "Yes" && (
+                                <Input
+                                  className="mt-2"
+                                  placeholder="List program(s) and role"
+                                  value={member.currentProgramsDetail}
+                                  onChange={(e) => updateMember(idx, "currentProgramsDetail", e.target.value)}
+                                />
+                              )}
                             </FormField>
+
+                            <FormField label="E12. Past business-related programs & achievements" required>
+                              <Select
+                                options={["No", "Yes"]}
+                                value={member.hasPastPrograms}
+                                onChange={(e) => updateMember(idx, "hasPastPrograms", e.target.value)}
+                                placeholder="Select Yes or No..."
+                              />
+                              {member.hasPastPrograms === "Yes" && (
+                                <Textarea
+                                  className="mt-2"
+                                  rows={2}
+                                  placeholder="List program(s) and key achievements"
+                                  value={member.pastProgramsDetail}
+                                  onChange={(e) => updateMember(idx, "pastProgramsDetail", e.target.value)}
+                                />
+                              )}
+                            </FormField>
+                          </div>
+
+                          {/* Optional Member Disability & Accessibility (PDF p. 10) */}
+                          <div className="pt-3 border-t border-brand-lineLight space-y-3">
+                            <p className="text-xs font-bold text-brand-blue">
+                              Member {idx + 1} — Disability and Accessibility (Optional &amp; Confidential)
+                            </p>
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                              <FormField label="Do you identify as a person with a disability?" optional>
+                                <Select
+                                  options={["Yes", "No", "Prefer not to say"]}
+                                  value={member.disabilityStatus}
+                                  onChange={(e) => updateMember(idx, "disabilityStatus", e.target.value)}
+                                  placeholder="Select..."
+                                />
+                              </FormField>
+                              <FormField label="Arrangements needed to fully take part?" optional>
+                                <Input
+                                  placeholder="e.g. wheelchair access, large print, quiet space"
+                                  value={member.accessibilityNeeds}
+                                  onChange={(e) => updateMember(idx, "accessibilityNeeds", e.target.value)}
+                                />
+                              </FormField>
+                            </div>
+                            {member.disabilityStatus === "Yes" && (
+                              <FormField asFieldset label="Which best describes your disability? (Select all that apply)" optional>
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-1 pl-3 border-l-2 border-brand-line">
+                                  {DISABILITY_TYPES.map((item) => (
+                                    <Checkbox
+                                      key={item}
+                                      label={item}
+                                      checked={member.disabilityTypes.includes(item)}
+                                      onChange={() => toggleMemberDisability(idx, item)}
+                                    />
+                                  ))}
+                                </div>
+                                {member.disabilityTypes.includes("Other") && (
+                                  <Input
+                                    className="mt-2"
+                                    placeholder="Please specify..."
+                                    value={member.disabilityTypeOther}
+                                    onChange={(e) => updateMember(idx, "disabilityTypeOther", e.target.value)}
+                                  />
+                                )}
+                              </FormField>
+                            )}
                           </div>
                         </div>
                       ))}
@@ -1271,109 +1927,115 @@ export default function StudentRegistrationPage() {
                 </>
               )}
 
-              {/* Section 6: Program Schedule Availability */}
+              {/* Section 6: Availability Commitment */}
               <SectionGroup
-                step={registrationType === "Individual" ? "4" : "5"}
-                title="Program Availability &amp; Commitment"
-                subtitle="Please confirm that you (and every team member) are available for all program sessions"
+                step="6"
+                title="Availability Commitment"
+                subtitle="Please confirm that you (and every team member, for teams) are available for all of the following dates."
               >
-                <div className="bg-brand-skyLight/50 p-4 rounded-xl border border-brand-line mb-4 space-y-2">
+                <div className="bg-brand-skyLight/40 p-4 rounded-xl border border-brand-line mb-4 space-y-1.5">
                   <Checkbox
-                    label="Orientation Session: In-person at AUPP Technology Center"
+                    label="F1a. Orientation session: In-person at AUPP Technology Center"
                     checked={availOrientation}
                     onChange={(e) => setAvailOrientation(e.target.checked)}
-                    hasError={fieldErrors["availOrientation"] !== undefined}
+                    hasError={Boolean(getError("availOrientation"))}
                   />
                   <Checkbox
-                    label="Hackathon Event: Dedicated weekend prototyping & pitch bootcamp"
+                    label="F1b. Hackathon event: In-person weekend prototyping & pitch event"
                     checked={availHackathon}
                     onChange={(e) => setAvailHackathon(e.target.checked)}
-                    hasError={fieldErrors["availHackathon"] !== undefined}
+                    hasError={Boolean(getError("availHackathon"))}
                   />
                   <Checkbox
-                    label="Incubation Phase: Weekly workshops, mentoring & advisory sessions"
+                    label="F1c. Incubation phase: Full schedule and expected weekly time commitment"
                     checked={availIncubation}
                     onChange={(e) => setAvailIncubation(e.target.checked)}
-                    hasError={fieldErrors["availIncubation"] !== undefined}
+                    hasError={Boolean(getError("availIncubation"))}
                   />
                 </div>
 
                 <FormField
-                  label="F2. If there are any scheduling constraints, please explain:"
+                  label="F2. If you cannot attend any of these, please explain."
+                  htmlFor="student-attendanceNote"
                   optional
                 >
                   <Input
-                    placeholder="e.g. university exam period between..."
+                    id="student-attendanceNote"
+                    placeholder="e.g. university exam period dates..."
                     value={attendanceExplanation}
                     onChange={(e) => setAttendanceExplanation(e.target.value)}
                   />
                 </FormField>
               </SectionGroup>
 
-              {/* Section 7: Consent & Agreement */}
+              {/* Section 7: Consent and Agreement */}
               <SectionGroup
-                step={registrationType === "Individual" ? "5" : "6"}
-                title="Consent, Declaration &amp; Submission"
-                subtitle="Final confirmation before submitting your official application"
+                step="7"
+                title="Consent and Agreement"
+                subtitle="Review and confirm the statements below to submit your application."
               >
-                <div className="space-y-3 mb-6 bg-brand-surface p-4 rounded-xl border border-brand-line text-sm">
+                <div className="space-y-2 mb-6 bg-brand-surface p-4 rounded-xl border border-brand-line text-sm">
                   <Checkbox
-                    label="G1. I confirm that all information in this application is true, accurate, and complete."
+                    label="G1. I confirm that all information in this application is true and accurate."
                     checked={consentTrueInfo}
                     onChange={(e) => setConsentTrueInfo(e.target.checked)}
-                    hasError={fieldErrors["consentTrueInfo"] !== undefined}
+                    hasError={Boolean(getError("consentTrueInfo"))}
                   />
                   <Checkbox
                     label="G2. I understand that incomplete or false information may lead to disqualification."
                     checked={consentDisqualification}
                     onChange={(e) => setConsentDisqualification(e.target.checked)}
-                    hasError={fieldErrors["consentDisqualification"] !== undefined}
+                    hasError={Boolean(getError("consentDisqualification"))}
                   />
                   <Checkbox
-                    label="G3. I consent to ATC and AUPP collecting and using my information for selection and program support, and to being contacted via Email, Phone, or Telegram."
+                    label="G3. I consent to ATC and AUPP collecting and using my information for the purpose of selecting and supporting ACTSmart participants, and to being contacted by email, phone or Telegram."
                     checked={consentDataCollection}
                     onChange={(e) => setConsentDataCollection(e.target.checked)}
-                    hasError={fieldErrors["consentDataCollection"] !== undefined}
+                    hasError={Boolean(getError("consentDataCollection"))}
                   />
                   <Checkbox
                     label="G4. I agree to commit to the full program schedule and to follow the program rules."
                     checked={consentProgramCommit}
                     onChange={(e) => setConsentProgramCommit(e.target.checked)}
-                    hasError={fieldErrors["consentProgramCommit"] !== undefined}
+                    hasError={Boolean(getError("consentProgramCommit"))}
                   />
                   <Checkbox
-                    label="G5. I give permission for ATC to use photos or videos taken during the program for promotional activities."
+                    label="G5. (Optional) I give permission for ATC to use photos or videos taken during the program for promotion."
                     checked={consentMediaPromo}
                     onChange={(e) => setConsentMediaPromo(e.target.checked)}
                   />
                   {registrationType === "Team" && (
                     <Checkbox
-                      label="G6. I confirm that every listed team member has consented and agreed to be included in this application."
+                      label="G6. For teams: I confirm that every team member has agreed to be included in this application."
                       checked={consentTeamAgreement}
                       onChange={(e) => setConsentTeamAgreement(e.target.checked)}
-                      hasError={fieldErrors["consentTeamAgreement"] !== undefined}
+                      hasError={Boolean(getError("consentTeamAgreement"))}
                     />
                   )}
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-end">
                   <FormField
-                    label="Signature (Type Full Legal Name)"
+                    label="Signature or typed full name"
+                    htmlFor="student-signature"
                     required
-                    description="Acts as your legal electronic signature"
-                    error={fieldErrors["signatureName"]?.[0]}
+                    description="Acts as your electronic signature."
+                    error={getError("signatureName")}
                   >
                     <Input
+                      id="student-signature"
+                      name="signatureName"
                       placeholder="e.g. Sokha Chan"
                       value={signatureName}
+                      hasError={Boolean(getError("signatureName"))}
                       onChange={(e) => setSignatureName(e.target.value)}
                     />
                   </FormField>
 
                   <div className="mb-5">
-                    <label className="text-sm font-bold text-brand-blue block mb-1.5">
-                      Submission Date
-                    </label>
+                    <span className="text-sm font-bold text-brand-blue block mb-1.5">
+                      Date (Auto-filled)
+                    </span>
                     <div className="px-3.5 py-2.5 bg-gray-50 border border-brand-line rounded-lg text-sm text-brand-muted select-none">
                       {new Date().toLocaleDateString("en-US", {
                         year: "numeric",
@@ -1384,32 +2046,32 @@ export default function StudentRegistrationPage() {
                   </div>
                 </div>
 
-                {/* Submit Action */}
+                {/* Submit Action (Solid Brand Navy — No Gradients) */}
                 <div className="mt-6 pt-4 border-t border-brand-line">
                   <button
                     type="submit"
                     disabled={isSubmitting}
-                    className="w-full py-4 px-6 rounded-xl font-bold text-white text-base shadow-lg transition-all duration-200 bg-gradient-to-r from-brand-blue via-[#1b6fae] to-brand-green hover:opacity-95 hover:shadow-xl active:scale-[0.99] disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+                    className="w-full py-3.5 px-6 rounded-xl font-bold text-white text-sm sm:text-base transition-colors bg-brand-blue hover:bg-brand-blueHover disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
                   >
                     {isSubmitting ? (
                       <>
-                        <svg className="animate-spin h-5 w-5 text-white" fill="none" viewBox="0 0 24 24">
+                        <svg className="animate-spin h-4 w-4 text-white" fill="none" viewBox="0 0 24 24" aria-hidden="true">
                           <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
                           <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
                         </svg>
-                        Submitting Application to Google Sheets...
+                        <span>Submitting Application...</span>
                       </>
                     ) : (
                       <>
-                        Submit Student Registration
-                        <svg className="w-5 h-5 ml-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <span>Submit Student Startup Application</span>
+                        <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M14 5l7 7m0 0l-7 7m7-7H3" />
                         </svg>
                       </>
                     )}
                   </button>
                   <p className="text-center text-xs text-brand-muted mt-3">
-                    Submissions are verified and encrypted. You will receive an immediate confirmation with your Registration ID.
+                    You will receive an immediate confirmation with your Registration ID upon submission.
                   </p>
                 </div>
               </SectionGroup>
