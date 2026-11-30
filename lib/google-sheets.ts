@@ -18,7 +18,15 @@ export async function appendToGoogleSheet(
   payload: SubmissionPayload
 ): Promise<{ success: boolean; method: string; message?: string }> {
   const { registrationId, formType, cohortId, submittedAt, data } = payload;
-  const sheetName = formType === "student" ? "Student_Registrations" : "Digital_Startups";
+  // Route to 1 of 3 sheets based on form type + registration type
+  let sheetName: string;
+  if (formType === "digital-startup") {
+    sheetName = "Digital_Startup";
+  } else if (data.registrationType === "Team") {
+    sheetName = "Team_Registrations";
+  } else {
+    sheetName = "Individual_Registrations";
+  }
 
   // Flatten nested objects and arrays for tabular sheet rows
   const flattenedData: Record<string, string> = {
@@ -72,10 +80,8 @@ export async function appendToGoogleSheet(
   // 2. Check if Google Sheets Service Account API is configured
   const serviceEmail = process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL;
   const rawKey = process.env.GOOGLE_PRIVATE_KEY;
-  const sheetId =
-    formType === "student"
-      ? process.env.GOOGLE_SHEET_ID_STUDENT || process.env.GOOGLE_SHEET_ID
-      : process.env.GOOGLE_SHEET_ID_DIGITAL || process.env.GOOGLE_SHEET_ID;
+  // Single workbook with 3 sheets — use GOOGLE_SHEET_ID for all form types
+  const sheetId = process.env.GOOGLE_SHEET_ID;
 
   if (serviceEmail && rawKey && sheetId) {
     try {

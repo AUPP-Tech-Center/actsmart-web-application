@@ -22,7 +22,15 @@ export const DigitalStartupFormSchema = z.object({
   startDate: z.string().min(2, "Start date (Month & Year) is required"),
   registrationStatus: z.string().min(1, "Registration status is required"),
   registrationDetail: z.string().optional(),
-  onlineLink: z.string().url("Please provide a valid website, app, or social media URL"),
+  onlineLink: z
+    .string()
+    .min(1, "Please provide a website, app store, or social media link")
+    .refine(
+      (val) => {
+        try { new URL(val.startsWith("http") ? val : `https://${val}`); return true; } catch { return false; }
+      },
+      { message: "Please provide a valid URL (e.g. https://yoursite.com)" }
+    ),
 
   // Section 3: Contact Information
   mainContactName: z.string().min(2, "Main contact full name is required"),
@@ -30,7 +38,10 @@ export const DigitalStartupFormSchema = z.object({
   mainContactPhone: z.string().min(6, "Main contact phone number is required"),
   mainContactTelegram: z.string().min(2, "Main contact Telegram link or username is required"),
   secondContactName: z.string().optional(),
-  secondContactEmail: z.string().email("Invalid email").optional().or(z.literal("")),
+  secondContactEmail: z.string().optional().refine(
+    (val) => !val || val === "" || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(val),
+    { message: "Invalid email" }
+  ),
   secondContactPhone: z.string().optional(),
   secondContactTelegram: z.string().optional(),
 
@@ -48,7 +59,15 @@ export const DigitalStartupFormSchema = z.object({
     .string()
     .min(20, "Explain the role of digital technology in your solution (max 100 words)"),
   productStage: z.string().min(1, "Please select your product stage"),
-  demoUrl: z.string().url("Please provide a valid link to a demo, product video, or screenshots"),
+  demoUrl: z
+    .string()
+    .min(1, "Please provide a demo link (video, screenshots, or live product)")
+    .refine(
+      (val) => {
+        try { new URL(val.startsWith("http") ? val : `https://${val}`); return true; } catch { return false; }
+      },
+      { message: "Please provide a valid URL (e.g. https://youtube.com/...)" }
+    ),
   targetCustomers: z.string().min(15, "Describe your target customers (max 100 words)"),
   marketSize: z.string().optional(),
   competitorsDiff: z
@@ -88,7 +107,15 @@ export const DigitalStartupFormSchema = z.object({
   whyJoin: z.string().min(30, "Provide at least 3 reasons why you want to join (max 150 words)"),
   whySelectUs: z.string().min(30, "Provide at least 3 reasons why we should select you (max 150 words)"),
   successDefinition: z.string().min(15, "What does success look like for you? (max 75 words)"),
-  pitchDeckUrl: z.string().url("Please provide a valid accessible link to your pitch deck"),
+  pitchDeckUrl: z
+    .string()
+    .min(1, "Please provide a link to your pitch deck or business plan")
+    .refine(
+      (val) => {
+        try { new URL(val.startsWith("http") ? val : `https://${val}`); return true; } catch { return false; }
+      },
+      { message: "Please provide a valid URL (e.g. https://drive.google.com/...)" }
+    ),
   hasPastPrograms: z.string().min(1, "Specify past program participation"),
   pastProgramsDetail: z.string().optional(),
   hasCurrentPrograms: z.string().min(1, "Specify current program participation"),

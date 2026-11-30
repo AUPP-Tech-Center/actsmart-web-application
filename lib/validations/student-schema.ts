@@ -2,12 +2,12 @@ import { z } from "zod";
 
 export const TeamMemberSchema = z.object({
   fullName: z.string().min(2, "Full name is required"),
-  gender: z.string().min(1, "Gender is required"),
+  gender: z.string().optional(),
   email: z.string().email("Invalid email address"),
-  phone: z.string().min(5, "Telegram number is required"),
-  university: z.string().min(2, "University is required"),
-  major: z.string().min(2, "Major is required"),
-  yearOfStudy: z.string().min(1, "Year of study is required"),
+  phone: z.string().min(5, "Phone / Telegram number is required"),
+  university: z.string().min(1, "University is required"),
+  major: z.string().min(1, "Major is required"),
+  yearOfStudy: z.string().optional(),
   role: z.string().min(1, "Role is required"),
   background: z.string().min(10, "Background description is required (min 10 characters)"),
   coreSkills: z.string().min(10, "Core skills description is required"),
@@ -58,7 +58,7 @@ export const StudentFormSchema = z.object({
   // Individual-specific matching
   openToMatch: z.string().optional(),
   matchSkillsNeeded: z.string().optional(),
-  industryInterest: z.string().min(1, "Please select your industry of interest"),
+  industryInterest: z.string().optional(),
 
   // Disability & Accessibility (optional, confidential)
   disabilityStatus: z.string().optional(),
