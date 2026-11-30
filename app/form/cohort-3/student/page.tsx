@@ -12,6 +12,7 @@ import { Textarea, countWords } from "@/components/ui/Textarea";
 import { RadioGroup } from "@/components/ui/RadioGroup";
 import { Checkbox } from "@/components/ui/Checkbox";
 import { Badge } from "@/components/ui/Badge";
+import { TurnstileWidget } from "@/components/ui/TurnstileWidget";
 import { SuccessScreen } from "@/components/form/SuccessScreen";
 import {
   COHORT_3_CONFIG,
@@ -161,6 +162,8 @@ export default function StudentRegistrationPage() {
   const [consentTeamAgreement, setConsentTeamAgreement] = useState(false);
   const [signatureName, setSignatureName] = useState("");
   const [honeypot, setHoneypot] = useState("");
+  const [turnstileToken, setTurnstileToken] = useState("");
+  const [turnstileResetKey, setTurnstileResetKey] = useState(0);
 
   // Submission UI States
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -309,6 +312,7 @@ export default function StudentRegistrationPage() {
       consentTeamAgreement: registrationType === "Team" ? consentTeamAgreement : true,
       signatureName,
 
+      turnstileToken,
       website_hp: honeypot,
     };
 
@@ -326,6 +330,8 @@ export default function StudentRegistrationPage() {
         if (result.fieldErrors) {
           setFieldErrors(result.fieldErrors);
         }
+        setTurnstileToken("");
+        setTurnstileResetKey((k) => k + 1);
         requestAnimationFrame(() => {
           errorBannerRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
           errorBannerRef.current?.focus();
@@ -2048,6 +2054,11 @@ export default function StudentRegistrationPage() {
 
                 {/* Submit Action (Solid Brand Navy — No Gradients) */}
                 <div className="mt-6 pt-4 border-t border-brand-line">
+                  <TurnstileWidget
+                    onVerify={setTurnstileToken}
+                    onExpire={() => setTurnstileToken("")}
+                    resetKey={turnstileResetKey}
+                  />
                   <button
                     type="submit"
                     disabled={isSubmitting}

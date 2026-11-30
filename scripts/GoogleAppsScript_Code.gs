@@ -1,6 +1,6 @@
 /**
  * =========================================================================
- * ACTSmart Cohort 3 - Google Sheets Auto-Integration Script
+ * ACTSmart Cohort 3 - Google Sheets & Google Drive Auto-Integration Script
  * AUPP Technology Center (ATC)
  * =========================================================================
  *
@@ -8,16 +8,30 @@
  * 1. Open your target Google Sheet.
  * 2. Click "Extensions" > "Apps Script".
  * 3. Delete any code in the editor and paste this entire file.
- * 4. (Optional) To also save uploaded files into Google Drive, set a Script Property
- *    named GOOGLE_DRIVE_FOLDER_ID pointing to your target Drive folder ID.
- * 5. Click "Deploy" > "New deployment".
+ * 4. (Recommended for File Uploads) Open "Project Settings" > "Script Properties"
+ *    and add:
+ *      Property: GOOGLE_DRIVE_FOLDER_ID
+ *      Value:    <Your Google Drive Folder ID>
+ *    (The folder ID is the string after /folders/ in the Drive URL.)
+ * 5. Click "Deploy" > "New deployment" (or "Manage deployments" > Edit > New version).
  * 6. Select type: "Web app" -> Execute as: "Me" -> Who has access: "Anyone".
- * 7. Copy the Web App URL into .env.local as GOOGLE_APPS_SCRIPT_URL=...
+ * 7. Copy the Web App /exec URL into:
+ *      - .env.local (for local dev): GOOGLE_APPS_SCRIPT_URL=...
+ *      - Cloudflare Workers Environment Variables / Secrets (for production)
  */
+
+function resolveTargetSheetName_(data) {
+  if (data.sheet_name) return data.sheet_name;
+  if (data.form_type === "digital-startup") return "Digital_Startup";
+  if (data.registration_type === "Team" || data.registrationType === "Team") {
+    return "Team_Registrations";
+  }
+  return "Individual_Registrations";
+}
 
 function doPost(e) {
   var lock = LockService.getScriptLock();
-  lock.tryLock(10000);
+  lock.tryLock(15000);
 
   try {
     var rawData = e.postData ? e.postData.contents : null;
@@ -33,24 +47,44 @@ function doPost(e) {
       data = e.parameter || {};
     }
 
-    // Optional: save base64 attachments into Google Drive if provided & folder configured
+    // Save uploaded attachments (Registration Proof, CVs, Pitch Deck, BMC/Lean Canvas) to Google Drive
+    var driveLinksMap = {};
     var driveFolderId = PropertiesService.getScriptProperties().getProperty("GOOGLE_DRIVE_FOLDER_ID");
-    if (driveFolderId && Array.isArray(data.base64Attachments) && data.base64Attachments.length > 0) {
-      var folder = DriveApp.getFolderById(driveFolderId);
-      var subFolder = folder.createFolder(data.registration_id || ("ACTSmart_" + new Date().getTime()));
-      var driveLinks = [];
-      for (var f = 0; f < data.base64Attachments.length; f++) {
-        var att = data.base64Attachments[f];
-        var bytes = Utilities.base64Decode(att.base64);
-        var blob = Utilities.newBlob(bytes, att.mimeType || "application/octet-stream", att.fileName || ("file_" + f));
-        var created = subFolder.createFile(blob);
-        driveLinks.push(att.field + ": " + created.getUrl());
+    if (Array.isArray(data.base64Attachments) && data.base64Attachments.length > 0) {
+      if (driveFolderId) {
+        var rootFolder = DriveApp.getFolderById(driveFolderId);
+        var folderLabel = (data.registration_id || "ACTSmart_" + new Date().getTime()) +
+          (data.businessName ? " - " + data.businessName : "");
+        var subFolder = rootFolder.createFolder(folderLabel);
+        var summaryLinks = [];
+
+        for (var f = 0; f < data.base64Attachments.length; f++) {
+          var att = data.base64Attachments[f];
+          if (!att || !att.base64) continue;
+          var bytes = Utilities.base64Decode(att.base64);
+          var blob = Utilities.newBlob(
+            bytes,
+            att.mimeType || "application/octet-stream",
+            att.fileName || (att.field + "_" + f)
+          );
+          var created = subFolder.createFile(blob);
+          var fileUrl = created.getUrl();
+          driveLinksMap[att.field] = fileUrl;
+          data[att.field + "_drive_url"] = fileUrl;
+          summaryLinks.push(att.field + ": " + fileUrl);
+        }
+
+        data.drive_folder_url = subFolder.getUrl();
+        data.drive_attachment_links = summaryLinks.join("\n");
+      } else {
+        data.drive_attachment_note =
+          "Attachments received (" + data.base64Attachments.length +
+          " file(s)), but GOOGLE_DRIVE_FOLDER_ID is not set in Script Properties.";
       }
-      data.drive_attachment_links = driveLinks.join("\n");
       delete data.base64Attachments;
     }
 
-    var sheetName = data.sheet_name || (data.form_type === "student" ? "Student_Registrations" : "Digital_Startups");
+    var sheetName = resolveTargetSheetName_(data);
     var ss = SpreadsheetApp.getActiveSpreadsheet();
     var sheet = ss.getSheetByName(sheetName);
 
@@ -73,6 +107,7 @@ function doPost(e) {
       sheet.setFrozenRows(1);
     }
 
+    // Dynamically append any new columns when form schema evolves
     var keys = Object.keys(data);
     for (var i = 0; i < keys.length; i++) {
       var key = keys[i];
@@ -99,7 +134,9 @@ function doPost(e) {
     return ContentService.createTextOutput(JSON.stringify({
       result: "success",
       registration_id: data.registration_id || "RECORDED",
-      row: sheet.getLastRow()
+      sheet_name: sheetName,
+      row: sheet.getLastRow(),
+      drive_links: driveLinksMap
     })).setMimeType(ContentService.MimeType.JSON);
 
   } catch (error) {
@@ -113,5 +150,7 @@ function doPost(e) {
 }
 
 function doGet(e) {
-  return ContentService.createTextOutput("ACTSmart Cohort 3 Registration Webhook is active.");
+  return ContentService.createTextOutput(
+    "ACTSmart Registration Webhook is active.\nSheets: Individual_Registrations | Team_Registrations | Digital_Startup"
+  );
 }

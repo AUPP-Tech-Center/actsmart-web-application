@@ -35,32 +35,47 @@ The application strictly adheres to the **ACTSmart Year 2 / Cohort 3 Branding Gu
 
 ---
 
-## 3. Data Integration: Google Sheets
+## 3. Data Integration: Google Sheets & Google Drive
 
 All submissions are processed server-side without exposing any credentials on the client.
 
-### Option A: Google Apps Script Web App (Recommended for Zero-Maintenance)
+### Google Apps Script Web App (Recommended & Cloudflare-Ready)
 1. Open your Google Sheet.
 2. Go to **Extensions > Apps Script**.
 3. Copy and paste the code from [`scripts/GoogleAppsScript_Code.gs`](./scripts/GoogleAppsScript_Code.gs).
-4. Click **Deploy > New deployment** -> Select **Web app** -> Set access to **"Anyone"** -> Click **Deploy**.
-5. Copy the generated Web App URL and add it to `.env.local`:
+4. *(For File Uploads — Registration Proof, CVs, Pitch Deck, Business Model Canvas)*: Open **Project Settings > Script Properties** and add `GOOGLE_DRIVE_FOLDER_ID` with the folder ID of the Google Drive folder where uploaded files should be stored.
+5. Click **Deploy > New deployment** (or **Manage deployments > Edit > New version**) -> Select **Web app** -> Execute as **"Me"** -> Who has access: **"Anyone"** -> Click **Deploy**.
+6. Copy the generated `/exec` Web App URL and add it to `.env.local` (for local dev) and Cloudflare Workers Secrets (for production):
    ```bash
    GOOGLE_APPS_SCRIPT_URL=https://script.google.com/macros/s/.../exec
    ```
-6. The script automatically creates the sheets `Student_Registrations` and `Digital_Startups`, auto-formats headers with the brand colors, and appends submissions dynamically!
-
-### Option B: Google Sheets v4 API (Service Account)
-For direct GCP enterprise integration:
-```bash
-GOOGLE_SERVICE_ACCOUNT_EMAIL=your-service-account@project.iam.gserviceaccount.com
-GOOGLE_PRIVATE_KEY="-----BEGIN PRIVATE KEY-----\n...\n-----END PRIVATE KEY-----"
-GOOGLE_SHEET_ID_STUDENT=your_student_sheet_id
-GOOGLE_SHEET_ID_DIGITAL=your_digital_sheet_id
-```
+7. The script automatically routes submissions into `Individual_Registrations`, `Team_Registrations`, and `Digital_Startup`, auto-formats headers, and saves uploaded files into per-applicant Drive subfolders with clickable links in the sheet.
 
 ### Local Fallback / Audit Log
-If neither Google Sheets method is configured, submissions are automatically recorded to `data/submissions.jsonl` with full timestamps and unique registration IDs (`ACT-C3-STU-...` / `ACT-C3-DIG-...`), and uploaded applicant files (Registration Proof, CVs, Pitch Deck, Business Model / Lean Canvas) are stored under `data/uploads/<registrationId>/`.
+In local development when `GOOGLE_APPS_SCRIPT_URL` is blank, submissions are recorded to `data/submissions.jsonl` with full timestamps and unique registration IDs (`ACT-C3-STU-...` / `ACT-C3-DIG-...`), and uploaded applicant files are stored under `data/uploads/<registrationId>/`.
+
+---
+
+## 3b. Hosting on Cloudflare Workers
+
+This repository is pre-configured with [`@opennextjs/cloudflare`](https://opennext.js.org/cloudflare) via `open-next.config.ts` and `wrangler.jsonc`.
+
+```bash
+# Build for Cloudflare Workers
+npm run build:cf
+
+# Preview locally in Cloudflare's workerd runtime
+npm run preview:cf
+
+# Deploy to Cloudflare Workers
+npx wrangler login
+npx wrangler secret put GOOGLE_APPS_SCRIPT_URL
+# Optional Turnstile bot protection:
+npx wrangler secret put TURNSTILE_SECRET_KEY
+npm run deploy:cf
+```
+
+> If enabling Cloudflare Turnstile, also set `NEXT_PUBLIC_TURNSTILE_SITE_KEY` in your build environment (or Cloudflare Dashboard -> Build variables) before running `npm run deploy:cf`.
 
 ---
 

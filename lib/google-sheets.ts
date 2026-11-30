@@ -1,6 +1,10 @@
-import { google } from "googleapis";
-import fs from "fs";
-import path from "path";
+export interface AttachmentPayload {
+  field: string;
+  fileName: string;
+  mimeType: string;
+  sizeBytes: number;
+  base64: string;
+}
 
 export interface SubmissionPayload {
   registrationId: string;
@@ -9,6 +13,27 @@ export interface SubmissionPayload {
   submittedAt: string;
   ipAddress?: string;
   data: Record<string, any>;
+  base64Attachments?: AttachmentPayload[];
+}
+
+export interface SheetSubmissionResult {
+  success: boolean;
+  method: string;
+  sheetName: string;
+  message?: string;
+  driveLinks?: Record<string, string>;
+}
+
+function resolveSheetName(
+  formType: "student" | "digital-startup",
+  data: Record<string, any>
+): string {
+  if (formType === "digital-startup") {
+    return "Digital_Startup";
+  }
+  return data.registrationType === "Team"
+    ? "Team_Registrations"
+    : "Individual_Registrations";
 }
 
 function serializeCellValue(value: unknown): string {
@@ -16,7 +41,10 @@ function serializeCellValue(value: unknown): string {
   if (Array.isArray(value)) {
     if (value.length === 0) return "";
     const allPrimitives = value.every(
-      (item) => typeof item === "string" || typeof item === "number" || typeof item === "boolean"
+      (item) =>
+        typeof item === "string" ||
+        typeof item === "number" ||
+        typeof item === "boolean"
     );
     return allPrimitives ? value.join(", ") : JSON.stringify(value);
   }
@@ -27,19 +55,34 @@ function serializeCellValue(value: unknown): string {
 }
 
 /**
- * Append submission to Google Sheets or Google Apps Script Web App
+ * Append submission to Google Sheets via Google Apps Script Web App
+ * (Cloudflare Workers compatible — uses standard Web Fetch, no Node-only SDKs).
+ * Falls back to local JSONL file only when GOOGLE_APPS_SCRIPT_URL is unset in local Node dev.
  */
 export async function appendToGoogleSheet(
   payload: SubmissionPayload
-): Promise<{ success: boolean; method: string; message?: string }> {
-  const { registrationId, formType, cohortId, submittedAt, data } = payload;
-  const sheetName = formType === "student" ? "Student_Registrations" : "Digital_Startups";
+): Promise<SheetSubmissionResult> {
+  const {
+    registrationId,
+    formType,
+    cohortId,
+    submittedAt,
+    data,
+    base64Attachments = [],
+  } = payload;
 
-  // Flatten nested objects and arrays for tabular sheet rows
+  const sheetName = resolveSheetName(formType, data);
+
+  // Flatten nested objects and arrays for clean tabular spreadsheet rows
   const flattenedData: Record<string, string> = {
     "Registration ID": registrationId,
     Cohort: cohortId,
-    Track: formType === "digital-startup" && data.selectedTrack ? String(data.selectedTrack) : formType,
+    Track:
+      formType === "digital-startup" && data.selectedTrack
+        ? String(data.selectedTrack)
+        : data.registrationType
+        ? `Student (${data.registrationType})`
+        : formType,
     "Submission Date": submittedAt,
   };
 
@@ -47,80 +90,132 @@ export async function appendToGoogleSheet(
     flattenedData[key] = serializeCellValue(value);
   }
 
-  // 1. Check if Google Apps Script Web App URL is configured
-  const appsScriptUrl = process.env.GOOGLE_APPS_SCRIPT_URL;
+  // 1. Primary path: Google Apps Script Web App (works identically locally and on Cloudflare Workers)
+  const appsScriptUrl = process.env.GOOGLE_APPS_SCRIPT_URL?.trim();
   if (appsScriptUrl && appsScriptUrl.startsWith("http")) {
     try {
+      const requestBody: Record<string, any> = {
+        registration_id: registrationId,
+        form_type: formType,
+        registration_type: data.registrationType || "",
+        cohort_id: cohortId,
+        sheet_name: sheetName,
+        submitted_at: submittedAt,
+        ...flattenedData,
+      };
+
+      if (base64Attachments.length > 0) {
+        requestBody.base64Attachments = base64Attachments.map((att) => ({
+          field: att.field,
+          fileName: att.fileName,
+          mimeType: att.mimeType,
+          sizeBytes: att.sizeBytes,
+          base64: att.base64,
+        }));
+      }
+
       const response = await fetch(appsScriptUrl, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
         },
-        body: JSON.stringify({
-          registration_id: registrationId,
-          form_type: formType,
-          cohort_id: cohortId,
-          sheet_name: sheetName,
-          submitted_at: submittedAt,
-          ...flattenedData,
-        }),
+        redirect: "follow",
+        body: JSON.stringify(requestBody),
       });
 
-      if (response.ok) {
+      const responseText = await response.text();
+      const trimmed = responseText.trim();
+
+      if (!response.ok) {
+        console.error(
+          `Apps Script HTTP error (${response.status}):`,
+          trimmed.slice(0, 300)
+        );
         return {
-          success: true,
+          success: false,
           method: "Google Apps Script Web App",
-          message: `Saved to sheet via Apps Script (HTTP ${response.status})`,
+          sheetName,
+          message: `Google Apps Script returned HTTP ${response.status}.`,
         };
       }
-      console.warn(`Apps Script returned HTTP ${response.status}, falling back to local backup.`);
-    } catch (err: any) {
-      console.warn("Apps Script submission error, falling back:", err?.message);
-    }
-  }
 
-  // 2. Check if Google Sheets Service Account API is configured
-  const serviceEmail = process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL;
-  const rawKey = process.env.GOOGLE_PRIVATE_KEY;
-  const sheetId =
-    formType === "student"
-      ? process.env.GOOGLE_SHEET_ID_STUDENT || process.env.GOOGLE_SHEET_ID
-      : process.env.GOOGLE_SHEET_ID_DIGITAL || process.env.GOOGLE_SHEET_ID;
+      // Google returns HTTP 200 HTML Sign-In page when Web App access isn't set to "Anyone"
+      if (
+        trimmed.startsWith("<!DOCTYPE") ||
+        trimmed.startsWith("<html") ||
+        trimmed.startsWith("<HTML")
+      ) {
+        console.error(
+          "Apps Script returned an HTML page instead of JSON. Verify deployment access is 'Anyone'."
+        );
+        return {
+          success: false,
+          method: "Google Apps Script Web App",
+          sheetName,
+          message:
+            "Google Apps Script returned an HTML page instead of JSON. Check that Web App deployment access is set to 'Anyone'.",
+        };
+      }
 
-  if (serviceEmail && rawKey && sheetId) {
-    try {
-      const privateKey = rawKey.replace(/\\n/g, "\n");
-      const auth = new google.auth.JWT({
-        email: serviceEmail,
-        key: privateKey,
-        scopes: ["https://www.googleapis.com/auth/spreadsheets"],
-      });
+      if (trimmed) {
+        try {
+          const parsed = JSON.parse(trimmed);
+          if (
+            parsed.result === "error" ||
+            parsed.status === "error" ||
+            parsed.success === false
+          ) {
+            console.error("Apps Script application error:", parsed);
+            return {
+              success: false,
+              method: "Google Apps Script Web App",
+              sheetName,
+              message: parsed.error || "Google Apps Script reported an error.",
+            };
+          }
 
-      const sheets = google.sheets({ version: "v4", auth });
-
-      const values = Object.values(flattenedData);
-
-      await sheets.spreadsheets.values.append({
-        spreadsheetId: sheetId,
-        range: `${sheetName}!A:ZZ`,
-        valueInputOption: "USER_ENTERED",
-        requestBody: {
-          values: [values],
-        },
-      });
+          return {
+            success: true,
+            method: "Google Apps Script Web App",
+            sheetName,
+            driveLinks: parsed.drive_links,
+            message: `Saved to sheet "${sheetName}" via Apps Script`,
+          };
+        } catch {
+          // Some custom Apps Script deployments return plain text "OK" / "Success"
+          if (/error|exception|failed/i.test(trimmed)) {
+            return {
+              success: false,
+              method: "Google Apps Script Web App",
+              sheetName,
+              message: `Apps Script error: ${trimmed.slice(0, 200)}`,
+            };
+          }
+        }
+      }
 
       return {
         success: true,
-        method: "Google Sheets v4 API",
-        message: "Appended to spreadsheet via Service Account",
+        method: "Google Apps Script Web App",
+        sheetName,
+        message: `Saved to sheet "${sheetName}" via Apps Script`,
       };
-    } catch (apiErr: any) {
-      console.error("Google Sheets v4 API error:", apiErr);
+    } catch (err: any) {
+      console.error("Apps Script request failed:", err?.message || err);
+      return {
+        success: false,
+        method: "Google Apps Script Web App",
+        sheetName,
+        message:
+          err?.message || "Failed to connect to Google Apps Script webhook.",
+      };
     }
   }
 
-  // 3. Fallback / Local Audit Record
+  // 2. Local development fallback (Node.js only — skipped gracefully on Cloudflare Workers)
   try {
+    const fs = await import("node:fs");
+    const path = await import("node:path");
     const dataDir = path.join(process.cwd(), "data");
     if (!fs.existsSync(dataDir)) {
       fs.mkdirSync(dataDir, { recursive: true });
@@ -131,6 +226,7 @@ export async function appendToGoogleSheet(
       JSON.stringify({
         registrationId,
         formType,
+        sheetName,
         cohortId,
         submittedAt,
         record: flattenedData,
@@ -141,14 +237,18 @@ export async function appendToGoogleSheet(
     return {
       success: true,
       method: "Local Storage Fallback",
-      message: "Recorded to local data store (configure GOOGLE_APPS_SCRIPT_URL for live sheets sync)",
+      sheetName,
+      message:
+        "Recorded to local data/submissions.jsonl (configure GOOGLE_APPS_SCRIPT_URL for live Google Sheets sync)",
     };
   } catch (storeErr: any) {
-    console.error("Error saving local record:", storeErr);
+    console.error("Storage unavailable:", storeErr);
     return {
       success: false,
-      method: "Failed",
-      message: storeErr?.message || "Storage error",
+      method: "Unconfigured Storage",
+      sheetName,
+      message:
+        "GOOGLE_APPS_SCRIPT_URL is not configured and local file storage is unavailable in this hosting environment.",
     };
   }
 }

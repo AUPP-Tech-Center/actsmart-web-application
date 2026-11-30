@@ -16,6 +16,8 @@
 # misc
 .DS_Store
 *.pem
+__pycache__/
+*.pyc
 
 # debug
 npm-debug.log*
@@ -28,8 +30,11 @@ yarn-error.log*
 # uploaded applicant files (local fallback storage)
 /data/uploads/
 
-# vercel
+# vercel / cloudflare
 .vercel
+/.open-next/
+/.wrangler/
+.dev.vars
 
 # typescript
 *.tsbuildinfo

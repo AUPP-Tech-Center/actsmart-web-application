@@ -1,9 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
-import fs from "fs";
-import path from "path";
 import { ZodError } from "zod";
 import { checkRateLimit } from "@/lib/rate-limit";
-import { appendToGoogleSheet } from "@/lib/google-sheets";
+import { appendToGoogleSheet, AttachmentPayload } from "@/lib/google-sheets";
 import { StudentFormSchema } from "@/lib/validations/student-schema";
 import { DigitalStartupFormSchema } from "@/lib/validations/digital-startup-schema";
 
@@ -18,7 +16,7 @@ const ALLOWED_EXTENSIONS = new Set([
   ".jpeg",
 ]);
 const MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024; // 10 MB per file
-const MAX_TOTAL_UPLOAD_BYTES = 35 * 1024 * 1024; // 35 MB total
+const MAX_TOTAL_UPLOAD_BYTES = 25 * 1024 * 1024; // 25 MB total (safe for Apps Script & Cloudflare Workers)
 
 function generateRegistrationId(track: "student" | "digital-startup"): string {
   const prefix = track === "student" ? "ACT-C3-STU" : "ACT-C3-DIG";
@@ -27,10 +25,27 @@ function generateRegistrationId(track: "student" | "digital-startup"): string {
   return `${prefix}-${dateStamp}-${randomChars}`;
 }
 
+function getFileExtension(name: string): string {
+  const dotIdx = name.lastIndexOf(".");
+  if (dotIdx === -1) return "";
+  return name.slice(dotIdx).toLowerCase();
+}
+
 function sanitizeFileName(name: string): string {
-  const base = path.basename(name);
+  const base = name.split(/[\\/]/).pop() || "upload";
   const cleaned = base.replace(/[^a-zA-Z0-9._-]/g, "_");
   return cleaned.slice(0, 120) || "upload";
+}
+
+function arrayBufferToBase64(buffer: ArrayBuffer): string {
+  const bytes = new Uint8Array(buffer);
+  const chunkSize = 0x8000;
+  let binary = "";
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    const chunk = bytes.subarray(i, i + chunkSize);
+    binary += String.fromCharCode(...chunk);
+  }
+  return btoa(binary);
 }
 
 function formatZodErrors(error: ZodError): Record<string, string[]> {
@@ -65,8 +80,9 @@ function formatZodErrors(error: ZodError): Record<string, string[]> {
 
 export async function POST(req: NextRequest) {
   try {
-    // 1. IP extraction & Rate limiting
+    // 1. Client IP extraction (supports Cloudflare cf-connecting-ip + standard proxies) & rate limit
     const ip =
+      req.headers.get("cf-connecting-ip")?.trim() ||
       req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
       req.headers.get("x-real-ip") ||
       "127.0.0.1";
@@ -110,7 +126,7 @@ export async function POST(req: NextRequest) {
       for (const [key, entry] of formData.entries()) {
         if (key === "payload") continue;
         if (entry instanceof File && entry.size > 0) {
-          const ext = path.extname(entry.name).toLowerCase();
+          const ext = getFileExtension(entry.name);
           if (!ALLOWED_EXTENSIONS.has(ext)) {
             return NextResponse.json(
               {
@@ -134,7 +150,7 @@ export async function POST(req: NextRequest) {
             return NextResponse.json(
               {
                 success: false,
-                error: "Total uploaded files exceed the 35 MB request limit.",
+                error: "Total uploaded files exceed the 25 MB limit. For larger decks, please switch to a Google Drive link.",
               },
               { status: 400 }
             );
@@ -144,32 +160,15 @@ export async function POST(req: NextRequest) {
       }
 
       // Bind verified uploaded filenames onto body so schema checks authentic uploads
-      if (uploadedFileMap["registrationProof"]) {
-        body.registrationProofFileName = uploadedFileMap["registrationProof"].name;
-      } else {
-        body.registrationProofFileName = "";
-      }
-
-      if (uploadedFileMap["pitchDeck"]) {
-        body.pitchDeckFileName = uploadedFileMap["pitchDeck"].name;
-      } else {
-        body.pitchDeckFileName = "";
-      }
-
-      if (uploadedFileMap["businessModelCanvas"]) {
-        body.businessModelCanvasFileName = uploadedFileMap["businessModelCanvas"].name;
-      } else {
-        body.businessModelCanvasFileName = "";
-      }
+      body.registrationProofFileName = uploadedFileMap["registrationProof"]?.name || "";
+      body.pitchDeckFileName = uploadedFileMap["pitchDeck"]?.name || "";
+      body.businessModelCanvasFileName = uploadedFileMap["businessModelCanvas"]?.name || "";
 
       if (Array.isArray(body.teamMembers)) {
-        body.teamMembers = body.teamMembers.map((member: Record<string, any>, idx: number) => {
-          const cv = uploadedFileMap[`memberCv_${idx + 1}`];
-          return {
-            ...member,
-            cvFileName: cv ? cv.name : "",
-          };
-        });
+        body.teamMembers = body.teamMembers.map((member: Record<string, any>, idx: number) => ({
+          ...member,
+          cvFileName: uploadedFileMap[`memberCv_${idx + 1}`]?.name || "",
+        }));
       }
     } else {
       body = await req.json();
@@ -193,9 +192,19 @@ export async function POST(req: NextRequest) {
       });
     }
 
-    // 4. Cloudflare Turnstile verification if secret key is present
-    const turnstileSecret = process.env.TURNSTILE_SECRET_KEY;
-    if (turnstileSecret && turnstileToken) {
+    // 4. Strict Cloudflare Turnstile verification whenever TURNSTILE_SECRET_KEY is configured
+    const turnstileSecret = process.env.TURNSTILE_SECRET_KEY?.trim();
+    if (turnstileSecret) {
+      if (!turnstileToken || typeof turnstileToken !== "string") {
+        return NextResponse.json(
+          {
+            success: false,
+            error: "Please complete the human verification check before submitting.",
+          },
+          { status: 403 }
+        );
+      }
+
       try {
         const verifyRes = await fetch(
           "https://challenges.cloudflare.com/turnstile/v0/siteverify",
@@ -210,12 +219,22 @@ export async function POST(req: NextRequest) {
         const verifyData = await verifyRes.json();
         if (!verifyData.success) {
           return NextResponse.json(
-            { success: false, error: "Security verification check failed. Please refresh." },
+            {
+              success: false,
+              error: "Security verification failed or expired. Please verify again and resubmit.",
+            },
             { status: 403 }
           );
         }
       } catch (tErr) {
-        console.warn("Turnstile verification skipped due to network:", tErr);
+        console.error("Turnstile verification request failed:", tErr);
+        return NextResponse.json(
+          {
+            success: false,
+            error: "Could not complete security verification. Please try again.",
+          },
+          { status: 502 }
+        );
       }
     }
 
@@ -253,45 +272,78 @@ export async function POST(req: NextRequest) {
     const registrationId = generateRegistrationId(formType);
     const submittedAt = new Date().toISOString();
 
-    // 7. Persist uploaded files atomically under data/uploads/<registrationId>/
-    const savedUploads: Array<{
+    // 7. Process uploaded files (forward as base64 to Apps Script / Drive; save locally only in local fallback mode)
+    const uploadKeys = Object.keys(uploadedFileMap);
+    const base64Attachments: AttachmentPayload[] = [];
+    const savedUploadMeta: Array<{
       field: string;
       originalName: string;
-      storedPath: string;
       sizeBytes: number;
       mimeType: string;
+      storedPath?: string;
     }> = [];
 
-    const uploadKeys = Object.keys(uploadedFileMap);
+    const hasAppsScript = Boolean(process.env.GOOGLE_APPS_SCRIPT_URL?.trim().startsWith("http"));
+
     if (uploadKeys.length > 0) {
-      const uploadDir = path.join(process.cwd(), "data", "uploads", registrationId);
-      fs.mkdirSync(uploadDir, { recursive: true });
+      let localFs: typeof import("node:fs") | null = null;
+      let localPath: typeof import("node:path") | null = null;
+      let localUploadDir = "";
+
+      if (!hasAppsScript) {
+        try {
+          localFs = await import("node:fs");
+          localPath = await import("node:path");
+          localUploadDir = localPath.join(process.cwd(), "data", "uploads", registrationId);
+          localFs.mkdirSync(localUploadDir, { recursive: true });
+        } catch {
+          // Running in serverless/Cloudflare runtime without local filesystem
+          localFs = null;
+          localPath = null;
+        }
+      }
 
       for (const fieldKey of uploadKeys) {
         const file = uploadedFileMap[fieldKey];
         const safeName = `${fieldKey}_${sanitizeFileName(file.name)}`;
-        const fullPath = path.join(uploadDir, safeName);
-        const buffer = Buffer.from(await file.arrayBuffer());
-        fs.writeFileSync(fullPath, buffer);
+        const arrayBuf = await file.arrayBuffer();
 
-        savedUploads.push({
-          field: fieldKey,
-          originalName: file.name,
-          storedPath: path.relative(process.cwd(), fullPath),
-          sizeBytes: file.size,
-          mimeType: file.type || "application/octet-stream",
-        });
+        if (hasAppsScript) {
+          base64Attachments.push({
+            field: fieldKey,
+            fileName: safeName,
+            mimeType: file.type || "application/octet-stream",
+            sizeBytes: file.size,
+            base64: arrayBufferToBase64(arrayBuf),
+          });
+          savedUploadMeta.push({
+            field: fieldKey,
+            originalName: file.name,
+            sizeBytes: file.size,
+            mimeType: file.type || "application/octet-stream",
+          });
+        } else if (localFs && localPath && localUploadDir) {
+          const fullPath = localPath.join(localUploadDir, safeName);
+          localFs.writeFileSync(fullPath, new Uint8Array(arrayBuf));
+          savedUploadMeta.push({
+            field: fieldKey,
+            originalName: file.name,
+            storedPath: localPath.relative(process.cwd(), fullPath),
+            sizeBytes: file.size,
+            mimeType: file.type || "application/octet-stream",
+          });
+        }
       }
     }
 
-    // Strip honeypot before storage and attach verified upload records
+    // Strip honeypot before storage and attach verified upload metadata
     const { website_hp: _hp, ...cleanData } = validatedData;
     const recordData = {
       ...cleanData,
-      ...(savedUploads.length > 0 ? { uploadedFiles: savedUploads } : {}),
+      ...(savedUploadMeta.length > 0 ? { uploadedFiles: savedUploadMeta } : {}),
     };
 
-    // 8. Store in Google Sheets / Local Backup
+    // 8. Store in Google Sheets (+ Drive) or local dev fallback
     const sheetResult = await appendToGoogleSheet({
       registrationId,
       formType,
@@ -299,7 +351,19 @@ export async function POST(req: NextRequest) {
       submittedAt,
       ipAddress: ip,
       data: recordData,
+      base64Attachments,
     });
+
+    if (!sheetResult.success) {
+      return NextResponse.json(
+        {
+          success: false,
+          error:
+            "We could not save your application to the registration sheet right now. Please try again shortly or contact ACTSmart support.",
+        },
+        { status: 502 }
+      );
+    }
 
     return NextResponse.json({
       success: true,
@@ -307,7 +371,8 @@ export async function POST(req: NextRequest) {
       submittedAt,
       formType,
       cohortId,
-      uploadedFileCount: savedUploads.length,
+      sheetName: sheetResult.sheetName,
+      uploadedFileCount: savedUploadMeta.length,
       storageMethod: sheetResult.method,
       message: "Application submitted successfully!",
     });

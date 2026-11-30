@@ -14,6 +14,7 @@ import { RadioGroup } from "@/components/ui/RadioGroup";
 import { Checkbox } from "@/components/ui/Checkbox";
 import { FileUpload } from "@/components/ui/FileUpload";
 import { Badge } from "@/components/ui/Badge";
+import { TurnstileWidget } from "@/components/ui/TurnstileWidget";
 import { SuccessScreen } from "@/components/form/SuccessScreen";
 import { StartupStageReference } from "@/components/form/StartupStageReference";
 import {
@@ -220,6 +221,8 @@ export default function DigitalStartupRegistrationPage() {
   const [consentShareNonConfidential, setConsentShareNonConfidential] = useState(false);
   const [signatureName, setSignatureName] = useState("");
   const [honeypot, setHoneypot] = useState("");
+  const [turnstileToken, setTurnstileToken] = useState("");
+  const [turnstileResetKey, setTurnstileResetKey] = useState(0);
 
   // Submission UI states
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -413,6 +416,7 @@ export default function DigitalStartupRegistrationPage() {
       consentShareNonConfidential,
       signatureName,
 
+      turnstileToken,
       website_hp: honeypot,
     };
 
@@ -447,6 +451,8 @@ export default function DigitalStartupRegistrationPage() {
         if (result.fieldErrors) {
           setFieldErrors(result.fieldErrors);
         }
+        setTurnstileToken("");
+        setTurnstileResetKey((k) => k + 1);
         requestAnimationFrame(() => {
           errorBannerRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
           errorBannerRef.current?.focus();
@@ -2261,6 +2267,11 @@ export default function DigitalStartupRegistrationPage() {
 
                 {/* Solid Minimalist Submit Action (No Gradients) */}
                 <div className="mt-6 pt-4 border-t border-brand-line">
+                  <TurnstileWidget
+                    onVerify={setTurnstileToken}
+                    onExpire={() => setTurnstileToken("")}
+                    resetKey={turnstileResetKey}
+                  />
                   <button
                     type="submit"
                     disabled={isSubmitting}
