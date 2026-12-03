@@ -12,7 +12,7 @@ export interface SubmissionPayload {
   cohortId: string;
   submittedAt: string;
   ipAddress?: string;
-  data: Record<string, any>;
+  data: Record<string, unknown>;
   base64Attachments?: AttachmentPayload[];
 }
 
@@ -24,9 +24,12 @@ export interface SheetSubmissionResult {
   driveLinks?: Record<string, string>;
 }
 
+const MAX_SHEET_CELL_CHARS = 40_000; // Safely below Google Sheets 50,000-character cell limit
+const FORMULA_PREFIX_RE = /^[\s]*[=+\-@\t\r]/;
+
 function resolveSheetName(
   formType: "student" | "digital-startup",
-  data: Record<string, any>
+  data: Record<string, unknown>
 ): string {
   if (formType === "digital-startup") {
     return "Digital_Startup";
@@ -34,6 +37,22 @@ function resolveSheetName(
   return data.registrationType === "Team"
     ? "Team_Registrations"
     : "Individual_Registrations";
+}
+
+/**
+ * Defends against Spreadsheet Formula / CSV / DDE Injection when rows are
+ * viewed in Google Sheets or exported to Microsoft Excel.
+ */
+export function sanitizeSpreadsheetCell(value: string): string {
+  const truncated =
+    value.length > MAX_SHEET_CELL_CHARS
+      ? `${value.slice(0, MAX_SHEET_CELL_CHARS)}... [truncated]`
+      : value;
+
+  if (FORMULA_PREFIX_RE.test(truncated)) {
+    return `'${truncated}`;
+  }
+  return truncated;
 }
 
 function serializeCellValue(value: unknown): string {
@@ -46,12 +65,13 @@ function serializeCellValue(value: unknown): string {
         typeof item === "number" ||
         typeof item === "boolean"
     );
-    return allPrimitives ? value.join(", ") : JSON.stringify(value);
+    const joined = allPrimitives ? value.join(", ") : JSON.stringify(value);
+    return sanitizeSpreadsheetCell(joined);
   }
   if (typeof value === "object") {
-    return JSON.stringify(value);
+    return sanitizeSpreadsheetCell(JSON.stringify(value));
   }
-  return String(value);
+  return sanitizeSpreadsheetCell(String(value));
 }
 
 /**
@@ -73,31 +93,47 @@ export async function appendToGoogleSheet(
 
   const sheetName = resolveSheetName(formType, data);
 
-  // Flatten nested objects and arrays for clean tabular spreadsheet rows
+  // Flatten nested objects and arrays for clean, formula-safe tabular spreadsheet rows
   const flattenedData: Record<string, string> = {
-    "Registration ID": registrationId,
-    Cohort: cohortId,
-    Track:
+    "Registration ID": sanitizeSpreadsheetCell(registrationId),
+    Cohort: sanitizeSpreadsheetCell(cohortId),
+    Track: sanitizeSpreadsheetCell(
       formType === "digital-startup" && data.selectedTrack
         ? String(data.selectedTrack)
         : data.registrationType
-        ? `Student (${data.registrationType})`
-        : formType,
-    "Submission Date": submittedAt,
+        ? `Student (${String(data.registrationType)})`
+        : formType
+    ),
+    "Submission Date": sanitizeSpreadsheetCell(submittedAt),
   };
 
   for (const [key, value] of Object.entries(data)) {
     flattenedData[key] = serializeCellValue(value);
   }
 
-  // 1. Primary path: Google Apps Script Web App (works identically locally and on Cloudflare Workers)
+  // 1. Primary path: Authenticated Google Apps Script Web App
   const appsScriptUrl = process.env.GOOGLE_APPS_SCRIPT_URL?.trim();
-  if (appsScriptUrl && appsScriptUrl.startsWith("http")) {
+  if (appsScriptUrl && appsScriptUrl.startsWith("https://")) {
+    const sharedSecret = process.env.APPS_SCRIPT_SHARED_SECRET?.trim();
+    const isProd = process.env.NODE_ENV === "production";
+    const allowUnverified = process.env.ALLOW_UNVERIFIED_SUBMISSIONS === "true";
+
+    if (!sharedSecret && isProd && !allowUnverified) {
+      console.error("APPS_SCRIPT_SHARED_SECRET is not configured in production.");
+      return {
+        success: false,
+        method: "Google Apps Script Web App",
+        sheetName,
+        message: "Server integration secret is not configured.",
+      };
+    }
+
     try {
-      const requestBody: Record<string, any> = {
+      const requestBody: Record<string, unknown> = {
+        ...(sharedSecret ? { secret: sharedSecret } : {}),
         registration_id: registrationId,
         form_type: formType,
-        registration_type: data.registrationType || "",
+        registration_type: data.registrationType ? String(data.registrationType) : "",
         cohort_id: cohortId,
         sheet_name: sheetName,
         submitted_at: submittedAt,
@@ -120,6 +156,7 @@ export async function appendToGoogleSheet(
           "Content-Type": "application/json",
         },
         redirect: "follow",
+        signal: AbortSignal.timeout(20_000),
         body: JSON.stringify(requestBody),
       });
 
@@ -127,10 +164,7 @@ export async function appendToGoogleSheet(
       const trimmed = responseText.trim();
 
       if (!response.ok) {
-        console.error(
-          `Apps Script HTTP error (${response.status}):`,
-          trimmed.slice(0, 300)
-        );
+        console.error(`Apps Script HTTP error (${response.status}).`);
         return {
           success: false,
           method: "Google Apps Script Web App",
@@ -153,24 +187,30 @@ export async function appendToGoogleSheet(
           method: "Google Apps Script Web App",
           sheetName,
           message:
-            "Google Apps Script returned an HTML page instead of JSON. Check that Web App deployment access is set to 'Anyone'.",
+            "Google Apps Script returned an HTML page instead of JSON. Check Web App deployment access.",
         };
       }
 
       if (trimmed) {
         try {
-          const parsed = JSON.parse(trimmed);
+          const parsed = JSON.parse(trimmed) as {
+            result?: string;
+            status?: string;
+            success?: boolean;
+            error?: string;
+            drive_links?: Record<string, string>;
+          };
           if (
             parsed.result === "error" ||
             parsed.status === "error" ||
             parsed.success === false
           ) {
-            console.error("Apps Script application error:", parsed);
+            console.error("Apps Script reported an application error.");
             return {
               success: false,
               method: "Google Apps Script Web App",
               sheetName,
-              message: parsed.error || "Google Apps Script reported an error.",
+              message: "Google Apps Script rejected the submission.",
             };
           }
 
@@ -182,13 +222,12 @@ export async function appendToGoogleSheet(
             message: `Saved to sheet "${sheetName}" via Apps Script`,
           };
         } catch {
-          // Some custom Apps Script deployments return plain text "OK" / "Success"
-          if (/error|exception|failed/i.test(trimmed)) {
+          if (/error|exception|failed|unauthorized/i.test(trimmed)) {
             return {
               success: false,
               method: "Google Apps Script Web App",
               sheetName,
-              message: `Apps Script error: ${trimmed.slice(0, 200)}`,
+              message: "Apps Script reported an unexpected error.",
             };
           }
         }
@@ -200,14 +239,14 @@ export async function appendToGoogleSheet(
         sheetName,
         message: `Saved to sheet "${sheetName}" via Apps Script`,
       };
-    } catch (err: any) {
-      console.error("Apps Script request failed:", err?.message || err);
+    } catch (err: unknown) {
+      const errName = err instanceof Error ? err.name : "Error";
+      console.error(`Apps Script request failed (${errName}).`);
       return {
         success: false,
         method: "Google Apps Script Web App",
         sheetName,
-        message:
-          err?.message || "Failed to connect to Google Apps Script webhook.",
+        message: "Failed to connect to Google Apps Script webhook.",
       };
     }
   }
@@ -241,8 +280,8 @@ export async function appendToGoogleSheet(
       message:
         "Recorded to local data/submissions.jsonl (configure GOOGLE_APPS_SCRIPT_URL for live Google Sheets sync)",
     };
-  } catch (storeErr: any) {
-    console.error("Storage unavailable:", storeErr);
+  } catch {
+    console.error("Storage unavailable in current runtime.");
     return {
       success: false,
       method: "Unconfigured Storage",

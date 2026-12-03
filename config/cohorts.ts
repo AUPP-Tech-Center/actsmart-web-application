@@ -29,6 +29,9 @@ export interface LandingTrackOption {
   subtitle: string;
   question: string;
   note?: string;
+  targetApplicant: string;
+  ventureMaturity: string;
+  teamStructure: string;
   formLabel: string;
   href: string;
 }
@@ -56,6 +59,9 @@ export const LANDING_TRACKS: LandingTrackOption[] = [
     question:
       "Are you a university student with a business idea but haven't started a business yet? Do you want to learn how to develop your idea into a startup?",
     note: "Please note that this track is only eligible for university students.",
+    targetApplicant: "University students (3rd year or above)",
+    ventureMaturity: "Business idea, validation, or early prototype",
+    teamStructure: "Individual or team of 2–4 members",
     formLabel: "Start Student Form",
     href: "/form/cohort-3/student",
   },
@@ -67,6 +73,9 @@ export const LANDING_TRACKS: LandingTrackOption[] = [
     subtitle: "Take Your MVP to the Market",
     question:
       "Have you already developed a digital product or solution (MVP)? Are you ready to further develop and improve it, prepare it for real-world testing, get feedback from users, and eventually bring it to market?",
+    targetApplicant: "Founders with a digital product / MVP",
+    ventureMaturity: "6+ months of work or working digital MVP",
+    teamStructure: "Team of 2–4 (at least 1 full-time)",
     formLabel: "Start MVP / MSME Form",
     href: "/form/cohort-3/digital-startup?track=digital-startup",
   },
@@ -78,6 +87,9 @@ export const LANDING_TRACKS: LandingTrackOption[] = [
     subtitle: "Make Your Business Go Digital",
     question:
       "Are you already running a business and making sales? Do you want to use digital tools or technology to improve your business operations, reach more customers, or grow your business?",
+    targetApplicant: "Existing MSMEs adopting digital tools",
+    ventureMaturity: "Active business already generating sales",
+    teamStructure: "Team of 2–4 (at least 1 full-time)",
     formLabel: "Start MVP / MSME Form",
     href: "/form/cohort-3/digital-startup?track=non-digital-msme",
   },

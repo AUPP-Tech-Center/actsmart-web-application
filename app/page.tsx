@@ -42,7 +42,7 @@ export default function HomePage() {
         </div>
       </section>
 
-      {/* Three Track Overview Cards */}
+      {/* Unified Track Overview & Comparison Cards */}
       <section className="py-12 sm:py-16 px-4 max-w-5xl mx-auto w-full">
         <div className="text-center max-w-2xl mx-auto mb-10">
           <Badge variant="track" className="mb-2">
@@ -52,17 +52,23 @@ export default function HomePage() {
             Which ACTSmart Track Is Right for You?
           </h2>
           <p className="text-sm text-brand-muted">
-            Track 1 routes to the Student Startup Form. Track 2 and Track 3 both use the MVP / MSME Application Form.
+            Compare eligibility and stage requirements across all three tracks. Track 1 routes to the Student Startup Form; Track 2 and Track 3 both use the MVP / MSME Application Form.
           </p>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
           {LANDING_TRACKS.map((track) => {
             const isStudent = track.number === 1;
+            const criteria = [
+              { label: "Target Applicant", value: track.targetApplicant },
+              { label: "Venture Maturity", value: track.ventureMaturity },
+              { label: "Team Structure", value: track.teamStructure },
+            ];
+
             return (
               <div
                 key={track.key}
-                className="bg-brand-surface rounded-2xl border border-brand-line hover:border-brand-blue p-6 transition-colors shadow-subtle flex flex-col justify-between"
+                className="bg-brand-surface rounded-2xl border border-brand-line hover:border-brand-blue p-6 transition-colors shadow-subtle flex flex-col"
               >
                 <div>
                   <div className="flex items-center justify-between gap-2 mb-3">
@@ -80,13 +86,24 @@ export default function HomePage() {
                   </p>
 
                   {track.note && (
-                    <p className="text-xs font-medium text-brand-blue bg-brand-skyLight/60 border border-brand-line rounded-lg px-3 py-2 mb-4">
+                    <p className="text-xs font-medium text-brand-blue bg-brand-skyLight/60 border border-brand-line rounded-lg px-3 py-2 mb-3">
                       {track.note}
                     </p>
                   )}
                 </div>
 
-                <div className="pt-4 mt-2 border-t border-brand-lineLight">
+                <div className="mt-auto pt-3">
+                  <dl className="bg-brand-skyLight/40 border border-brand-lineLight rounded-xl px-3.5 py-2.5 divide-y divide-brand-lineLight text-xs mb-4">
+                    {criteria.map((item) => (
+                      <div key={item.label} className="py-2 first:pt-0.5 last:pb-0.5">
+                        <dt className="text-[11px] font-bold uppercase tracking-wide text-brand-blue">
+                          {item.label}
+                        </dt>
+                        <dd className="text-brand-muted mt-0.5 leading-snug">{item.value}</dd>
+                      </div>
+                    ))}
+                  </dl>
+
                   <Link
                     href={track.href}
                     className={`w-full py-2.5 px-4 rounded-xl font-semibold text-white text-xs sm:text-sm transition-colors flex items-center justify-center gap-2 ${
@@ -107,93 +124,8 @@ export default function HomePage() {
         </div>
       </section>
 
-      {/* Track Comparison Table */}
-      <section className="pb-14 sm:pb-20 px-4 max-w-5xl mx-auto w-full">
-        <div className="text-center max-w-2xl mx-auto mb-8">
-          <h2 className="text-xl sm:text-2xl font-bold text-brand-blue mb-2">
-            Track Comparison at a Glance
-          </h2>
-          <p className="text-xs sm:text-sm text-brand-muted">
-            Compare eligibility, stage requirements, and target application form across all three tracks.
-          </p>
-        </div>
-
-        <div className="bg-brand-surface rounded-2xl border border-brand-line shadow-subtle overflow-hidden">
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse text-xs sm:text-sm min-w-[640px]">
-              <thead>
-                <tr className="bg-brand-skyLight border-b border-brand-line">
-                  <th className="py-3.5 px-4 font-bold text-brand-blue uppercase text-xs w-1/5">
-                    Criteria
-                  </th>
-                  <th className="py-3.5 px-4 font-bold text-brand-blue uppercase text-xs">
-                    Track 1: Student
-                  </th>
-                  <th className="py-3.5 px-4 font-bold text-brand-blue uppercase text-xs">
-                    Track 2: Digital Startup
-                  </th>
-                  <th className="py-3.5 px-4 font-bold text-brand-blue uppercase text-xs">
-                    Track 3: Non-Digital MSME
-                  </th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-brand-lineLight text-brand-body">
-                <tr>
-                  <td className="py-3 px-4 font-semibold text-brand-blue">Target Applicant</td>
-                  <td className="py-3 px-4 text-brand-muted">University students (3rd year or above)</td>
-                  <td className="py-3 px-4 text-brand-muted">Founders with a digital product / MVP</td>
-                  <td className="py-3 px-4 text-brand-muted">Existing MSMEs adopting digital tools</td>
-                </tr>
-                <tr>
-                  <td className="py-3 px-4 font-semibold text-brand-blue">Venture Maturity</td>
-                  <td className="py-3 px-4 text-brand-muted">Business idea, validation, or early prototype</td>
-                  <td className="py-3 px-4 text-brand-muted">6+ months of work or working digital MVP</td>
-                  <td className="py-3 px-4 text-brand-muted">Active business already generating sales</td>
-                </tr>
-                <tr>
-                  <td className="py-3 px-4 font-semibold text-brand-blue">Team Structure</td>
-                  <td className="py-3 px-4 text-brand-muted">Individual or team of 2–4 members</td>
-                  <td className="py-3 px-4 text-brand-muted">Team of 2–4 (at least 1 full-time)</td>
-                  <td className="py-3 px-4 text-brand-muted">Team of 2–4 (at least 1 full-time)</td>
-                </tr>
-                <tr>
-                  <td className="py-3 px-4 font-semibold text-brand-blue">Primary Focus</td>
-                  <td className="py-3 px-4 text-brand-muted">Turn idea into a startup (hackathon &amp; incubation)</td>
-                  <td className="py-3 px-4 text-brand-muted">Refine MVP, test with users, bring to market</td>
-                  <td className="py-3 px-4 text-brand-muted">Go digital to improve operations &amp; growth</td>
-                </tr>
-                <tr>
-                  <td className="py-3 px-4 font-semibold text-brand-blue">Application Form</td>
-                  <td className="py-3 px-4">
-                    <Link href="/form/cohort-3/student" className="text-brand-blue font-semibold hover:underline">
-                      Student Form &rarr;
-                    </Link>
-                  </td>
-                  <td className="py-3 px-4">
-                    <Link
-                      href="/form/cohort-3/digital-startup?track=digital-startup"
-                      className="text-brand-green font-semibold hover:underline"
-                    >
-                      MVP / MSME Form &rarr;
-                    </Link>
-                  </td>
-                  <td className="py-3 px-4">
-                    <Link
-                      href="/form/cohort-3/digital-startup?track=non-digital-msme"
-                      className="text-brand-green font-semibold hover:underline"
-                    >
-                      MVP / MSME Form &rarr;
-                    </Link>
-                  </td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-        </div>
-      </section>
-
       {/* Program Partners Showcase */}
-      <section className="bg-brand-surface border-y border-brand-line py-10 px-4">
+      <section className="bg-brand-surface border-t border-brand-line py-10 px-4">
         <div className="max-w-5xl mx-auto text-center">
           <p className="text-xs font-bold text-brand-muted uppercase tracking-wider mb-6">
             Institutional Partners &amp; Supporter Ecosystem

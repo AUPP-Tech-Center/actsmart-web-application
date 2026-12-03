@@ -28,9 +28,9 @@ function formatBytes(bytes: number): string {
 export function FileUpload({
   id,
   name,
-  accept = ".pdf,.doc,.docx,.ppt,.pptx,.png,.jpg,.jpeg",
-  acceptHint = "PDF, DOC/DOCX, PPT/PPTX, PNG, or JPG (max 10 MB)",
-  maxSizeMB = 10,
+  accept = ".pdf,.png,.jpg,.jpeg",
+  acceptHint = "PDF, PNG, or JPG (max 2 MB; use a Google Drive link for larger files)",
+  maxSizeMB = 2,
   file,
   onFileChange,
   allowUrlFallback = true,

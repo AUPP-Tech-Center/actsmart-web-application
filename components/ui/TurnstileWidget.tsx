@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useRef } from "react";
+import React, { useEffect, useRef, useState } from "react";
 
 declare global {
   interface Window {
@@ -39,6 +39,7 @@ export function TurnstileWidget({
   const widgetIdRef = useRef<string | null>(null);
   const onVerifyRef = useRef(onVerify);
   const onExpireRef = useRef(onExpire);
+  const [widgetError, setWidgetError] = useState<string | null>(null);
 
   onVerifyRef.current = onVerify;
   onExpireRef.current = onExpire;
@@ -50,6 +51,7 @@ export function TurnstileWidget({
 
     const mountWidget = () => {
       if (cancelled || !containerRef.current || !window.turnstile) return;
+      setWidgetError(null);
       if (widgetIdRef.current) {
         try {
           window.turnstile.remove(widgetIdRef.current);
@@ -60,10 +62,29 @@ export function TurnstileWidget({
       widgetIdRef.current = window.turnstile.render(containerRef.current, {
         sitekey: siteKey,
         theme: "light",
-        callback: (token: string) => onVerifyRef.current(token),
-        "expired-callback": () => onExpireRef.current?.(),
-        "error-callback": () => onExpireRef.current?.(),
+        callback: (token: string) => {
+          setWidgetError(null);
+          onVerifyRef.current(token);
+        },
+        "expired-callback": () => {
+          setWidgetError("Verification expired. Please verify again before submitting.");
+          onExpireRef.current?.();
+        },
+        "error-callback": () => {
+          setWidgetError(
+            "Human verification could not load. Please disable content blockers or reload the page."
+          );
+          onExpireRef.current?.();
+        },
       });
+    };
+
+    const handleScriptError = () => {
+      if (!cancelled) {
+        setWidgetError(
+          "Could not load Cloudflare security verification. Please check your network or ad blocker and reload."
+        );
+      }
     };
 
     if (window.turnstile) {
@@ -79,9 +100,11 @@ export function TurnstileWidget({
         document.head.appendChild(script);
       }
       script.addEventListener("load", mountWidget);
+      script.addEventListener("error", handleScriptError);
       return () => {
         cancelled = true;
         script?.removeEventListener("load", mountWidget);
+        script?.removeEventListener("error", handleScriptError);
         if (widgetIdRef.current && window.turnstile) {
           try {
             window.turnstile.remove(widgetIdRef.current);
@@ -121,8 +144,13 @@ export function TurnstileWidget({
   }
 
   return (
-    <div className="my-4 flex flex-col items-center">
+    <div className="my-4 flex flex-col items-center gap-2">
       <div ref={containerRef} />
+      {widgetError && (
+        <p role="alert" className="text-xs font-medium text-brand-error text-center max-w-md">
+          {widgetError}
+        </p>
+      )}
     </div>
   );
 }

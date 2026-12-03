@@ -213,12 +213,7 @@ export default function DigitalStartupRegistrationPage() {
   const [availWorkshops, setAvailWorkshops] = useState(false);
   const [availDemoDay, setAvailDemoDay] = useState(false);
 
-  const [consentFullTimeMember, setConsentFullTimeMember] = useState(false);
-  const [consentProofUponRequest, setConsentProofUponRequest] = useState(false);
-  const [consentTrueInfo, setConsentTrueInfo] = useState(false);
-  const [consentDisqualification, setConsentDisqualification] = useState(false);
-  const [consentPartnersData, setConsentPartnersData] = useState(false);
-  const [consentShareNonConfidential, setConsentShareNonConfidential] = useState(false);
+  const [consentAgreed, setConsentAgreed] = useState(false);
   const [signatureName, setSignatureName] = useState("");
   const [honeypot, setHoneypot] = useState("");
   const [turnstileToken, setTurnstileToken] = useState("");
@@ -408,12 +403,7 @@ export default function DigitalStartupRegistrationPage() {
       availWorkshops,
       availDemoDay,
 
-      consentFullTimeMember,
-      consentProofUponRequest,
-      consentTrueInfo,
-      consentDisqualification,
-      consentPartnersData,
-      consentShareNonConfidential,
+      consentAgreed,
       signatureName,
 
       turnstileToken,
@@ -623,7 +613,7 @@ export default function DigitalStartupRegistrationPage() {
                                   : `https://t.me/${c.telegram.replace("@", "")}`
                               }
                               target="_blank"
-                              rel="noreferrer"
+                              rel="noopener noreferrer"
                               className="text-brand-blue hover:underline"
                             >
                               {c.telegram}
@@ -850,8 +840,8 @@ export default function DigitalStartupRegistrationPage() {
                 {registrationStatus && registrationStatus !== "Not registered yet" && (
                   <FormField
                     label="Registration Proof"
-                    optional
-                    description="If your business is legally registered, upload a copy of your business registration certificate. If your registration is still being processed, upload the application receipt or supporting document as proof. Ignore this if you have not yet registered."
+                    required
+                    description="If your business is legally registered, upload a copy of your business registration certificate. If your registration is still being processed, upload the application receipt or supporting document as proof."
                     error={getError("registrationProofLink")}
                   >
                     <FileUpload
@@ -860,8 +850,10 @@ export default function DigitalStartupRegistrationPage() {
                       onFileChange={setRegistrationProofFile}
                       fallbackUrl={registrationProofLink}
                       onFallbackUrlChange={setRegistrationProofLink}
-                      accept=".pdf,.png,.jpg,.jpeg,.doc,.docx"
-                      acceptHint="PDF, PNG, JPG, or DOC/DOCX (max 10 MB)"
+                      accept=".pdf,.png,.jpg,.jpeg"
+                      acceptHint="PDF, PNG, or JPG (max 2 MB; use a Google Drive link for larger files)"
+                      maxSizeMB={2}
+                      hasError={Boolean(getError("registrationProofLink"))}
                     />
                   </FormField>
                 )}
@@ -1246,8 +1238,8 @@ export default function DigitalStartupRegistrationPage() {
 
                       <FormField
                         label={`Team Member ${idx + 1}: CV Upload`}
-                        optional
-                        description="Upload CV / resume in PDF or DOC/DOCX format."
+                        required
+                        description="Upload CV / resume in PDF format (max 2 MB) or paste a shareable Google Drive link."
                         className="mb-0"
                       >
                         <FileUpload
@@ -1256,8 +1248,12 @@ export default function DigitalStartupRegistrationPage() {
                           onFileChange={(f) => updateTeamMember(idx, "cvFile", f)}
                           fallbackUrl={member.cvLink}
                           onFallbackUrlChange={(url) => updateTeamMember(idx, "cvLink", url)}
-                          accept=".pdf,.doc,.docx"
-                          acceptHint="PDF or DOC/DOCX (max 10 MB)"
+                          accept=".pdf"
+                          acceptHint="PDF (max 2 MB; use a Google Drive link for DOC/DOCX or larger files)"
+                          maxSizeMB={2}
+                          hasError={Boolean(
+                            getError("teamMembers") && !member.cvFile && !member.cvLink
+                          )}
                         />
                       </FormField>
                     </div>
@@ -1928,13 +1924,14 @@ export default function DigitalStartupRegistrationPage() {
                   description={
                     <div className="space-y-1">
                       <p>
-                        Not sure how to create a business pitch deck? Check out our step-by-step video guides in Khmer:
+                        Not sure how to create a business pitch deck? Check out our step-by-step video guides in Khmer (if pasting a Drive link instead of uploading, ensure access is shared with{" "}
+                        <strong className="text-brand-body">p.proeun@aupptechcenter.com</strong> or Anyone with the link):
                       </p>
                       <div className="flex flex-wrap gap-x-4 gap-y-1">
                         <a
                           href="https://youtu.be/ob1sw6Xl0qU?si=cKJJ6lnnK3JtgaXk"
                           target="_blank"
-                          rel="noreferrer"
+                          rel="noopener noreferrer"
                           className="text-brand-blue font-semibold underline underline-offset-2"
                         >
                           Pitch Deck Guide — Part 1
@@ -1942,7 +1939,7 @@ export default function DigitalStartupRegistrationPage() {
                         <a
                           href="https://youtu.be/0dsuiKwHfBw?si=YrtATFGqBkH7sEtm"
                           target="_blank"
-                          rel="noreferrer"
+                          rel="noopener noreferrer"
                           className="text-brand-blue font-semibold underline underline-offset-2"
                         >
                           Pitch Deck Guide — Part 2
@@ -1958,8 +1955,9 @@ export default function DigitalStartupRegistrationPage() {
                     onFileChange={setPitchDeckFile}
                     fallbackUrl={pitchDeckUrl}
                     onFallbackUrlChange={setPitchDeckUrl}
-                    accept=".pdf,.ppt,.pptx"
-                    acceptHint="PDF, PPT, or PPTX (max 10 MB)"
+                    accept=".pdf"
+                    acceptHint="PDF (max 2 MB; use a Google Drive link for PPT/PPTX or larger decks)"
+                    maxSizeMB={2}
                     hasError={Boolean(getError("pitchDeckUrl"))}
                   />
                 </FormField>
@@ -1971,13 +1969,14 @@ export default function DigitalStartupRegistrationPage() {
                   description={
                     <div className="space-y-1">
                       <p>
-                        Please complete a one-page Business Model Canvas or Lean Canvas before uploading. Simple way to create one is on Canva:
+                        Please complete a one-page Business Model Canvas or Lean Canvas before uploading (if pasting a Drive link instead, ensure access is shared with{" "}
+                        <strong className="text-brand-body">p.proeun@aupptechcenter.com</strong> or Anyone with the link). Simple way to create one is on Canva:
                       </p>
                       <div className="flex flex-wrap gap-x-4 gap-y-1">
                         <a
                           href="https://www.canva.com/graphs/business-model-canvas/"
                           target="_blank"
-                          rel="noreferrer"
+                          rel="noopener noreferrer"
                           className="text-brand-blue font-semibold underline underline-offset-2"
                         >
                           Canva Business Model Canvas
@@ -1985,7 +1984,7 @@ export default function DigitalStartupRegistrationPage() {
                         <a
                           href="https://www.youtube.com/watch?v=IP0cUBWTgpY"
                           target="_blank"
-                          rel="noreferrer"
+                          rel="noopener noreferrer"
                           className="text-brand-blue font-semibold underline underline-offset-2"
                         >
                           Quick Fill Tutorial Video
@@ -2001,8 +2000,9 @@ export default function DigitalStartupRegistrationPage() {
                     onFileChange={setBmcFile}
                     fallbackUrl={bmcUrl}
                     onFallbackUrlChange={setBmcUrl}
-                    accept=".pdf,.png,.jpg,.jpeg,.ppt,.pptx,.doc,.docx"
-                    acceptHint="PDF, PNG, JPG, PPT/PPTX, or DOC/DOCX (max 10 MB)"
+                    accept=".pdf,.png,.jpg,.jpeg"
+                    acceptHint="PDF, PNG, or JPG (max 2 MB; use a Google Drive link for PPT/DOC or larger files)"
+                    maxSizeMB={2}
                     hasError={Boolean(getError("businessModelCanvasUrl"))}
                   />
                 </FormField>
@@ -2191,46 +2191,44 @@ export default function DigitalStartupRegistrationPage() {
                   />
                 </div>
 
-                <div className="space-y-2 mb-6 bg-brand-surface p-4 rounded-xl border border-brand-line text-sm">
-                  <p className="text-xs text-brand-muted mb-2">
-                    By submitting this application, I agree to allow the ACTSmart Program team to contact me about the next steps in the selection process. I also confirm that (all boxes must be checked):
+                <div className="mb-6 bg-brand-surface p-4 rounded-xl border border-brand-line text-sm">
+                  <p className="text-xs text-brand-muted mb-3">
+                    By submitting this application, I agree to allow the ACTSmart Program team to contact me about the next steps in the selection process. I also confirm all statements below:
                   </p>
-                  <Checkbox
-                    label="J1. At least one team member is committed to working full-time on the business."
-                    checked={consentFullTimeMember}
-                    onChange={(e) => setConsentFullTimeMember(e.target.checked)}
-                    hasError={Boolean(getError("consentFullTimeMember"))}
-                  />
-                  <Checkbox
-                    label="J2. We can provide proof of sales, product testing and personal investment upon request."
-                    checked={consentProofUponRequest}
-                    onChange={(e) => setConsentProofUponRequest(e.target.checked)}
-                    hasError={Boolean(getError("consentProofUponRequest"))}
-                  />
-                  <Checkbox
-                    label="J3. All information in this application is true and accurate."
-                    checked={consentTrueInfo}
-                    onChange={(e) => setConsentTrueInfo(e.target.checked)}
-                    hasError={Boolean(getError("consentTrueInfo"))}
-                  />
-                  <Checkbox
-                    label="J4. We understand that incomplete or false information may lead to disqualification."
-                    checked={consentDisqualification}
-                    onChange={(e) => setConsentDisqualification(e.target.checked)}
-                    hasError={Boolean(getError("consentDisqualification"))}
-                  />
-                  <Checkbox
-                    label="J5. We consent to the program team and its partners (MPTC, CBRD Fund, Smart Startup Space, AUPP Technology Center) collecting and using our information for selection, support and reporting."
-                    checked={consentPartnersData}
-                    onChange={(e) => setConsentPartnersData(e.target.checked)}
-                    hasError={Boolean(getError("consentPartnersData"))}
-                  />
-                  <Checkbox
-                    label="J6. We give permission to share non-confidential business information with mentors and program partners."
-                    checked={consentShareNonConfidential}
-                    onChange={(e) => setConsentShareNonConfidential(e.target.checked)}
-                    hasError={Boolean(getError("consentShareNonConfidential"))}
-                  />
+                  <ul className="space-y-2 text-xs sm:text-sm text-brand-body mb-4">
+                    <li>
+                      <strong>J1.</strong> At least one team member is committed to working full-time on the business.
+                    </li>
+                    <li>
+                      <strong>J2.</strong> We can provide proof of sales, product testing and personal investment upon request.
+                    </li>
+                    <li>
+                      <strong>J3.</strong> All information in this application is true and accurate.
+                    </li>
+                    <li>
+                      <strong>J4.</strong> We understand that incomplete or false information may lead to disqualification.
+                    </li>
+                    <li>
+                      <strong>J5.</strong> We consent to the program team and its partners (MPTC, CBRD Fund, Smart Startup Space, AUPP Technology Center) collecting and using our information for selection, support and reporting.
+                    </li>
+                    <li>
+                      <strong>J6.</strong> We give permission to share non-confidential business information with mentors and program partners.
+                    </li>
+                  </ul>
+
+                  <div className="pt-3 border-t border-brand-lineLight">
+                    <Checkbox
+                      label="I have read and agree to all of the consent and declaration statements above."
+                      checked={consentAgreed}
+                      onChange={(e) => setConsentAgreed(e.target.checked)}
+                      hasError={Boolean(getError("consentAgreed"))}
+                    />
+                    {getError("consentAgreed") && (
+                      <p role="alert" className="text-xs font-medium text-brand-error mt-1">
+                        {getError("consentAgreed")}
+                      </p>
+                    )}
+                  </div>
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-end">

@@ -27,8 +27,8 @@ yarn-error.log*
 # local env files
 .env*.local
 
-# uploaded applicant files (local fallback storage)
-/data/uploads/
+# local fallback submission logs & uploaded applicant files
+/data/
 
 # vercel / cloudflare
 .vercel

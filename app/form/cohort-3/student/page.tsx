@@ -154,12 +154,7 @@ export default function StudentRegistrationPage() {
   const [attendanceExplanation, setAttendanceExplanation] = useState("");
 
   // Section 7: Consent & Agreement
-  const [consentTrueInfo, setConsentTrueInfo] = useState(false);
-  const [consentDisqualification, setConsentDisqualification] = useState(false);
-  const [consentDataCollection, setConsentDataCollection] = useState(false);
-  const [consentProgramCommit, setConsentProgramCommit] = useState(false);
-  const [consentMediaPromo, setConsentMediaPromo] = useState(false);
-  const [consentTeamAgreement, setConsentTeamAgreement] = useState(false);
+  const [consentAgreed, setConsentAgreed] = useState(false);
   const [signatureName, setSignatureName] = useState("");
   const [honeypot, setHoneypot] = useState("");
   const [turnstileToken, setTurnstileToken] = useState("");
@@ -304,12 +299,7 @@ export default function StudentRegistrationPage() {
       availIncubation,
       attendanceExplanation,
 
-      consentTrueInfo,
-      consentDisqualification,
-      consentDataCollection,
-      consentProgramCommit,
-      consentMediaPromo,
-      consentTeamAgreement: registrationType === "Team" ? consentTeamAgreement : true,
+      consentAgreed,
       signatureName,
 
       turnstileToken,
@@ -505,7 +495,7 @@ export default function StudentRegistrationPage() {
             label={`${isLeader ? "D11c" : "B8"}. Year of Study`}
             htmlFor="student-year"
             required
-            error={getError("yearOfStudy")}
+            error={getError("yearOfStudy") || getError("yearOfStudyOther")}
           >
             <Select
               id="student-year"
@@ -521,6 +511,7 @@ export default function StudentRegistrationPage() {
                 className="mt-2"
                 placeholder="Specify current academic level"
                 value={yearOfStudyOther}
+                hasError={Boolean(getError("yearOfStudyOther"))}
                 onChange={(e) => setYearOfStudyOther(e.target.value)}
               />
             )}
@@ -553,13 +544,25 @@ export default function StudentRegistrationPage() {
           <FormField
             label={`${isLeader ? "D12" : "B10"}. Secondary University, Major and Year`}
             htmlFor="student-secondaryUniv"
-            optional
+            required={isLeader}
+            optional={!isLeader}
+            description={
+              isLeader
+                ? 'Required for Team Leaders. Enter "N/A" if you are not pursuing a second degree.'
+                : undefined
+            }
+            error={getError("secondaryUniversity")}
           >
             <Input
               id="student-secondaryUniv"
               name="secondaryUniversity"
-              placeholder="If pursuing a second degree"
+              placeholder={
+                isLeader
+                  ? 'Second degree details, or "N/A"'
+                  : "If pursuing a second degree"
+              }
               value={secondaryUniversity}
+              hasError={Boolean(getError("secondaryUniversity"))}
               onChange={(e) => setSecondaryUniversity(e.target.value)}
             />
           </FormField>
@@ -583,7 +586,8 @@ export default function StudentRegistrationPage() {
         <FormField
           label={`${isLeader ? "D14" : "B12"}. LinkedIn or Portfolio Link`}
           htmlFor="student-linkedin"
-          optional
+          required={isLeader}
+          optional={!isLeader}
           error={getError("linkedinUrl")}
         >
           <Input
@@ -760,7 +764,7 @@ export default function StudentRegistrationPage() {
             label="B18. Are you open to being matched with teammates from other universities?"
             htmlFor="student-match"
             required
-            error={getError("openToMatch")}
+            error={getError("openToMatch") || getError("matchSkillsNeeded")}
           >
             <Select
               id="student-match"
@@ -776,6 +780,7 @@ export default function StudentRegistrationPage() {
                 className="mt-2"
                 placeholder="If yes, what skills are you looking for in teammates?"
                 value={matchSkillsNeeded}
+                hasError={Boolean(getError("matchSkillsNeeded"))}
                 onChange={(e) => setMatchSkillsNeeded(e.target.value)}
               />
             )}
@@ -980,7 +985,7 @@ export default function StudentRegistrationPage() {
                                   : `https://t.me/${c.telegram.replace("@", "")}`
                               }
                               target="_blank"
-                              rel="noreferrer"
+                              rel="noopener noreferrer"
                               className="text-brand-blue hover:underline"
                             >
                               {c.telegram}
@@ -1937,38 +1942,42 @@ export default function StudentRegistrationPage() {
               <SectionGroup
                 step="6"
                 title="Availability Commitment"
-                subtitle="Please confirm that you (and every team member, for teams) are available for all of the following dates."
+                subtitle="Please confirm that you (and every team member, for teams) are available for the dates below, or explain any conflicts in F2."
               >
                 <div className="bg-brand-skyLight/40 p-4 rounded-xl border border-brand-line mb-4 space-y-1.5">
                   <Checkbox
                     label="F1a. Orientation session: In-person at AUPP Technology Center"
                     checked={availOrientation}
                     onChange={(e) => setAvailOrientation(e.target.checked)}
-                    hasError={Boolean(getError("availOrientation"))}
+                    hasError={Boolean(getError("attendanceExplanation"))}
                   />
                   <Checkbox
                     label="F1b. Hackathon event: In-person weekend prototyping & pitch event"
                     checked={availHackathon}
                     onChange={(e) => setAvailHackathon(e.target.checked)}
-                    hasError={Boolean(getError("availHackathon"))}
+                    hasError={Boolean(getError("attendanceExplanation"))}
                   />
                   <Checkbox
                     label="F1c. Incubation phase: Full schedule and expected weekly time commitment"
                     checked={availIncubation}
                     onChange={(e) => setAvailIncubation(e.target.checked)}
-                    hasError={Boolean(getError("availIncubation"))}
+                    hasError={Boolean(getError("attendanceExplanation"))}
                   />
                 </div>
 
                 <FormField
                   label="F2. If you cannot attend any of these, please explain."
                   htmlFor="student-attendanceNote"
-                  optional
+                  required={!(availOrientation && availHackathon && availIncubation)}
+                  optional={availOrientation && availHackathon && availIncubation}
+                  description="Required if any date above is left unchecked."
+                  error={getError("attendanceExplanation")}
                 >
                   <Input
                     id="student-attendanceNote"
                     placeholder="e.g. university exam period dates..."
                     value={attendanceExplanation}
+                    hasError={Boolean(getError("attendanceExplanation"))}
                     onChange={(e) => setAttendanceExplanation(e.target.value)}
                   />
                 </FormField>
@@ -1978,46 +1987,56 @@ export default function StudentRegistrationPage() {
               <SectionGroup
                 step="7"
                 title="Consent and Agreement"
-                subtitle="Review and confirm the statements below to submit your application."
+                subtitle="Review and confirm all statements below to submit your application."
               >
-                <div className="space-y-2 mb-6 bg-brand-surface p-4 rounded-xl border border-brand-line text-sm">
-                  <Checkbox
-                    label="G1. I confirm that all information in this application is true and accurate."
-                    checked={consentTrueInfo}
-                    onChange={(e) => setConsentTrueInfo(e.target.checked)}
-                    hasError={Boolean(getError("consentTrueInfo"))}
-                  />
-                  <Checkbox
-                    label="G2. I understand that incomplete or false information may lead to disqualification."
-                    checked={consentDisqualification}
-                    onChange={(e) => setConsentDisqualification(e.target.checked)}
-                    hasError={Boolean(getError("consentDisqualification"))}
-                  />
-                  <Checkbox
-                    label="G3. I consent to ATC and AUPP collecting and using my information for the purpose of selecting and supporting ACTSmart participants, and to being contacted by email, phone or Telegram."
-                    checked={consentDataCollection}
-                    onChange={(e) => setConsentDataCollection(e.target.checked)}
-                    hasError={Boolean(getError("consentDataCollection"))}
-                  />
-                  <Checkbox
-                    label="G4. I agree to commit to the full program schedule and to follow the program rules."
-                    checked={consentProgramCommit}
-                    onChange={(e) => setConsentProgramCommit(e.target.checked)}
-                    hasError={Boolean(getError("consentProgramCommit"))}
-                  />
-                  <Checkbox
-                    label="G5. (Optional) I give permission for ATC to use photos or videos taken during the program for promotion."
-                    checked={consentMediaPromo}
-                    onChange={(e) => setConsentMediaPromo(e.target.checked)}
-                  />
-                  {registrationType === "Team" && (
+                <div className="mb-6 bg-brand-surface p-4 rounded-xl border border-brand-line text-sm">
+                  <ul className="space-y-2.5 text-xs sm:text-sm text-brand-body mb-4">
+                    <li>
+                      <strong>G1.</strong> I confirm that all information in this application is true and accurate.
+                    </li>
+                    <li>
+                      <strong>G2.</strong> I understand that incomplete or false information may lead to disqualification.
+                    </li>
+                    <li>
+                      <strong>G3.</strong> I consent to ATC and AUPP collecting and using my information for the purpose of selecting and supporting ACTSmart participants, and to being contacted by email, phone or Telegram.{" "}
+                      <details className="mt-1.5">
+                        <summary className="text-xs font-semibold text-brand-blue underline underline-offset-2 cursor-pointer select-none">
+                          View Privacy Statement
+                        </summary>
+                        <p className="mt-1.5 p-3 rounded-lg bg-brand-skyLight/40 border border-brand-lineLight text-xs text-brand-muted leading-relaxed">
+                          Application data (including contact details, academic background, startup pitch materials, and optional aggregate accessibility notes) is collected by AUPP Technology Center (ATC) and AUPP solely to evaluate applications, administer Cohort 3 mentorship and seed-funding selection, contact applicants, and report anonymized/program metrics to official partners. Information is never sold to third parties. For access or deletion requests, contact{" "}
+                          <a href="mailto:r.lun@aupptechcenter.com" className="text-brand-blue font-semibold hover:underline">
+                            r.lun@aupptechcenter.com
+                          </a>.
+                        </p>
+                      </details>
+                    </li>
+                    <li>
+                      <strong>G4.</strong> I agree to commit to the full program schedule and to follow the program rules.
+                    </li>
+                    <li>
+                      <strong>G5.</strong> We consent to the program team and its partners (MPTC, CBRD Fund, Smart Startup Space, AUPP Technology Center) collecting and using our information for selection, support and reporting.
+                    </li>
+                    {registrationType === "Team" && (
+                      <li>
+                        <strong>G6.</strong> For teams: I confirm that every team member has agreed to be included in this application.
+                      </li>
+                    )}
+                  </ul>
+
+                  <div className="pt-3 border-t border-brand-lineLight">
                     <Checkbox
-                      label="G6. For teams: I confirm that every team member has agreed to be included in this application."
-                      checked={consentTeamAgreement}
-                      onChange={(e) => setConsentTeamAgreement(e.target.checked)}
-                      hasError={Boolean(getError("consentTeamAgreement"))}
+                      label="I have read and agree to all of the consent and agreement statements above."
+                      checked={consentAgreed}
+                      onChange={(e) => setConsentAgreed(e.target.checked)}
+                      hasError={Boolean(getError("consentAgreed"))}
                     />
-                  )}
+                    {getError("consentAgreed") && (
+                      <p role="alert" className="text-xs font-medium text-brand-error mt-1">
+                        {getError("consentAgreed")}
+                      </p>
+                    )}
+                  </div>
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-end">

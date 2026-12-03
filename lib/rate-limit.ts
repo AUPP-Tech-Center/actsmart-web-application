@@ -3,36 +3,46 @@ interface RateLimitRecord {
   resetTime: number;
 }
 
+interface CloudflareRateLimiterBinding {
+  limit: (options: { key: string }) => Promise<{ success: boolean }>;
+}
+
+const MAX_MAP_ENTRIES = 2000;
 const ipMap = new Map<string, RateLimitRecord>();
 
-/**
- * In-memory sliding window rate limiter
- * Allows up to maxRequests within windowMs per IP address.
- */
-export function checkRateLimit(
+function checkInMemoryRateLimit(
   ip: string,
-  maxRequests: number = 10,
-  windowMs: number = 60 * 1000
+  maxRequests: number,
+  windowMs: number
 ): { success: boolean; remaining: number; resetTime: number } {
   const now = Date.now();
   const record = ipMap.get(ip);
 
-  // Clean old entries periodically
-  if (ipMap.size > 2000) {
-    ipMap.forEach((val, key) => {
-      if (val.resetTime < now) {
+  if (ipMap.size >= MAX_MAP_ENTRIES) {
+    for (const [key, val] of ipMap.entries()) {
+      if (val.resetTime <= now) {
         ipMap.delete(key);
       }
-    });
+    }
+    // Hard cap: evict oldest inserted entries if still at capacity
+    while (ipMap.size >= MAX_MAP_ENTRIES) {
+      const oldestKey = ipMap.keys().next().value;
+      if (oldestKey === undefined) break;
+      ipMap.delete(oldestKey);
+    }
   }
 
-  if (!record || record.resetTime < now) {
+  if (!record || record.resetTime <= now) {
     const newRecord: RateLimitRecord = {
       count: 1,
       resetTime: now + windowMs,
     };
     ipMap.set(ip, newRecord);
-    return { success: true, remaining: maxRequests - 1, resetTime: newRecord.resetTime };
+    return {
+      success: true,
+      remaining: Math.max(0, maxRequests - 1),
+      resetTime: newRecord.resetTime,
+    };
   }
 
   if (record.count >= maxRequests) {
@@ -42,7 +52,51 @@ export function checkRateLimit(
   record.count += 1;
   return {
     success: true,
-    remaining: maxRequests - record.count,
+    remaining: Math.max(0, maxRequests - record.count),
     resetTime: record.resetTime,
   };
+}
+
+const CLOUDFLARE_CONTEXT_SYMBOL = Symbol.for("__cloudflare-context__");
+
+async function tryCloudflareRateLimit(key: string): Promise<boolean | null> {
+  try {
+    // Only invoke inside an active Cloudflare Workers runtime (or initOpenNextCloudflareForDev),
+    // avoiding spawning Wrangler's getPlatformProxy/miniflare during plain Node.js execution.
+    const cfCtx = (globalThis as Record<symbol, { env?: Record<string, unknown> } | undefined>)[
+      CLOUDFLARE_CONTEXT_SYMBOL
+    ];
+    const limiter = cfCtx?.env?.SUBMIT_RATE_LIMITER as CloudflareRateLimiterBinding | undefined;
+    if (limiter && typeof limiter.limit === "function") {
+      const outcome = await limiter.limit({ key });
+      return Boolean(outcome?.success);
+    }
+  } catch {
+    // Fall back to bounded in-memory limiter if binding is unavailable
+  }
+  return null;
+}
+
+/**
+ * Edge-aware rate limiter:
+ * - On Cloudflare Workers: uses the native `SUBMIT_RATE_LIMITER` binding (`wrangler.jsonc`),
+ *   available on the Workers Free plan across isolates in the edge PoP.
+ * - In local Node development: falls back to a bounded in-memory sliding window map.
+ */
+export async function checkRateLimit(
+  ip: string,
+  maxRequests: number = 10,
+  windowMs: number = 60 * 1000
+): Promise<{ success: boolean; remaining: number; resetTime: number }> {
+  const normalizedKey = (ip || "unknown").slice(0, 128);
+  const cfResult = await tryCloudflareRateLimit(normalizedKey);
+  if (cfResult !== null) {
+    return {
+      success: cfResult,
+      remaining: cfResult ? 1 : 0,
+      resetTime: Date.now() + windowMs,
+    };
+  }
+
+  return checkInMemoryRateLimit(normalizedKey, maxRequests, windowMs);
 }

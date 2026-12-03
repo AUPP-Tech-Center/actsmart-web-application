@@ -97,11 +97,7 @@ def make_student_individual():
         "availOrientation": True,
         "availHackathon": True,
         "availIncubation": True,
-        "consentTrueInfo": True,
-        "consentDisqualification": True,
-        "consentDataCollection": True,
-        "consentProgramCommit": True,
-        "consentMediaPromo": True,
+        "consentAgreed": True,
         "signatureName": "Sokha Chan",
         "website_hp": "",
     }
@@ -112,6 +108,8 @@ def make_student_team():
     base.update(
         {
             "registrationType": "Team",
+            "secondaryUniversity": "N/A",
+            "linkedinUrl": "https://linkedin.com/in/sokhachan",
             "revenueModel": "Monthly merchant subscription at $5/month plus optional hardware audio box margin.",
             "teamProgress": "Interviewed 25 market vendors and completed an interactive Figma prototype.",
             "whyJoinTeam": "1. Structured mentorship from fintech founders. 2. Access to seed funding up to $8,000. 3. Corporate testing connections through Smart and CADT.",
@@ -123,7 +121,6 @@ def make_student_team():
             "teamSkillsGaps": "Strong software engineering and product design; seeking mentorship in regulatory compliance and B2B sales.",
             "teamCommitted": "Yes",
             "hoursPerWeek": "15-20 hours/week",
-            "consentTeamAgreement": True,
             "members": [
                 {
                     "fullName": "Dara Pich",
@@ -159,6 +156,7 @@ def make_digital_startup(track="Digital Startup Track"):
         "businessDuration": "Between 12 months - 24 months",
         "registrationStatus": "Registered (please enter registration type and year)",
         "registrationDetail": "Ministry of Commerce LLC, 2025",
+        "registrationProofLink": "https://drive.google.com/file/d/reg-proof/view",
         "founderStructure": "Two co-founders",
         "leadContactName": "Dr. Vathanak Serey",
         "leadContactDesignation": "Founder & CEO",
@@ -183,6 +181,7 @@ def make_digital_startup(track="Digital Startup Track"):
                 "telegram": "@vathanak_kh",
                 "investmentForm": "A combination of the above",
                 "ownershipPercentage": "60%",
+                "cvLink": "https://drive.google.com/file/d/vathanak-cv/view",
             },
             {
                 "fullName": "Sovanarith Touch",
@@ -197,6 +196,7 @@ def make_digital_startup(track="Digital Startup Track"):
                 "telegram": "@sovanarith_dev",
                 "investmentForm": "Time and skills",
                 "ownershipPercentage": "40%",
+                "cvLink": "https://drive.google.com/file/d/sovanarith-cv/view",
             },
         ],
         "missingSkills": "Healthcare regulatory advisory and B2B enterprise clinic sales leadership.",
@@ -259,12 +259,7 @@ def make_digital_startup(track="Digital Startup Track"):
         "availOrientation": True,
         "availWorkshops": True,
         "availDemoDay": True,
-        "consentFullTimeMember": True,
-        "consentProofUponRequest": True,
-        "consentTrueInfo": True,
-        "consentDisqualification": True,
-        "consentPartnersData": True,
-        "consentShareNonConfidential": True,
+        "consentAgreed": True,
         "signatureName": "Dr. Vathanak Serey",
         "website_hp": "",
     }
@@ -289,9 +284,13 @@ def test_endpoints():
 
     # 4. Digital Startup Track multipart submission with real PDF uploads
     dummy_pdf = b"%PDF-1.4\n1 0 obj <<>> endobj\ntrailer <<>>\n%%EOF\n"
+    dig_multipart = make_digital_startup("Digital Startup Track")
+    dig_multipart.pop("registrationProofLink", None)
+    for m in dig_multipart["teamMembers"]:
+        m.pop("cvLink", None)
     status, data = post_multipart(
         "/api/submit",
-        make_digital_startup("Digital Startup Track"),
+        dig_multipart,
         files={
             "registrationProof": ("moc-cert.pdf", "application/pdf", dummy_pdf),
             "memberCv_1": ("vathanak-cv.pdf", "application/pdf", dummy_pdf),
@@ -338,6 +337,94 @@ def test_endpoints():
     status, data = post_json("/api/submit", missing_refs)
     print("POST Digital Startup <3 refs (expected 422) ->", status, data.get("fieldErrors"))
     assert status == 422 and "references" in data.get("fieldErrors", {})
+
+    # 6b. Student Team missing D12 / D14 (expected 422)
+    missing_leader_fields = make_student_team()
+    missing_leader_fields.pop("secondaryUniversity", None)
+    missing_leader_fields.pop("linkedinUrl", None)
+    status, data = post_json("/api/submit", missing_leader_fields)
+    print("POST Student Team missing D12/D14 (expected 422) ->", status, data.get("fieldErrors"))
+    assert (
+        status == 422
+        and "secondaryUniversity" in data.get("fieldErrors", {})
+        and "linkedinUrl" in data.get("fieldErrors", {})
+    )
+
+    # 6c. Student availability unchecked without F2 (422) vs with F2 (200)
+    avail_conflict_no_f2 = make_student_individual()
+    avail_conflict_no_f2["availHackathon"] = False
+    status, data = post_json("/api/submit", avail_conflict_no_f2)
+    print("POST Student unchecked F1 without F2 (expected 422) ->", status, data.get("fieldErrors"))
+    assert status == 422 and "attendanceExplanation" in data.get("fieldErrors", {})
+
+    avail_conflict_with_f2 = make_student_individual()
+    avail_conflict_with_f2["availHackathon"] = False
+    avail_conflict_with_f2["attendanceExplanation"] = "Final university exam scheduled on Saturday morning."
+    status, data = post_json("/api/submit", avail_conflict_with_f2)
+    print("POST Student unchecked F1 with F2 (expected 200) ->", status, data)
+    assert status == 200 and data["success"] is True
+
+    # 6d. Student consentAgreed=False (expected 422)
+    no_consent = make_student_individual()
+    no_consent["consentAgreed"] = False
+    status, data = post_json("/api/submit", no_consent)
+    print("POST Student consentAgreed=False (expected 422) ->", status, data.get("fieldErrors"))
+    assert status == 422 and "consentAgreed" in data.get("fieldErrors", {})
+
+    # 6e. Digital Startup missing registrationProof, missing CV, no Full-Time member, and consentAgreed=False
+    dig_missing = make_digital_startup()
+    dig_missing["pitchDeckUrl"] = "https://drive.google.com/file/d/deck/view"
+    dig_missing["businessModelCanvasUrl"] = "https://drive.google.com/file/d/bmc/view"
+    dig_missing.pop("registrationProofLink", None)
+    dig_missing["teamMembers"][0]["workingAvailability"] = "Part-Time"
+    dig_missing["teamMembers"][1].pop("cvLink", None)
+    dig_missing["consentAgreed"] = False
+    status, data = post_json("/api/submit", dig_missing)
+    print("POST Digital Startup missing proof/CV/Full-Time/consent (expected 422) ->", status, data.get("fieldErrors"))
+    fe = data.get("fieldErrors", {})
+    assert (
+        status == 422
+        and "registrationProofLink" in fe
+        and "teamMembers" in fe
+        and "consentAgreed" in fe
+    )
+
+    # 6f. Security: javascript: scheme rejected in demoUrl (expected 422)
+    bad_url = make_digital_startup()
+    bad_url["pitchDeckUrl"] = "https://drive.google.com/file/d/deck/view"
+    bad_url["businessModelCanvasUrl"] = "https://drive.google.com/file/d/bmc/view"
+    bad_url["demoUrl"] = "javascript:alert(1)"
+    status, data = post_json("/api/submit", bad_url)
+    print("POST Digital Startup javascript: demoUrl (expected 422) ->", status, data.get("fieldErrors"))
+    assert status == 422 and "demoUrl" in data.get("fieldErrors", {})
+
+    # 6g. Security: spoofed PDF magic bytes rejected (expected 400)
+    spoof_dig = make_digital_startup()
+    spoof_dig.pop("registrationProofLink", None)
+    for m in spoof_dig["teamMembers"]:
+        m.pop("cvLink", None)
+    status, data = post_multipart(
+        "/api/submit",
+        spoof_dig,
+        files={
+            "registrationProof": ("fake.pdf", "application/pdf", b"<html><script>alert(1)</script></html>"),
+            "memberCv_1": ("vathanak-cv.pdf", "application/pdf", dummy_pdf),
+            "memberCv_2": ("sovanarith-cv.pdf", "application/pdf", dummy_pdf),
+            "pitchDeck": ("deck.pdf", "application/pdf", dummy_pdf),
+            "businessModelCanvas": ("bmc.pdf", "application/pdf", dummy_pdf),
+        },
+    )
+    print("POST Digital Startup spoofed magic bytes (expected 400) ->", status, data)
+    assert status == 400
+
+    # 6h. Security: unexpected multipart field key rejected (path traversal defense, expected 400)
+    status, data = post_multipart(
+        "/api/submit",
+        make_student_individual(),
+        files={"../../evil": ("bad.pdf", "application/pdf", dummy_pdf)},
+    )
+    print("POST unexpected upload field key (expected 400) ->", status, data)
+    assert status == 400
 
     # 7. Honeypot silent rejection
     bot = make_student_individual()

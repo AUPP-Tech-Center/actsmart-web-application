@@ -19,10 +19,16 @@ export function SuccessScreen({
 }: SuccessScreenProps) {
   const [copied, setCopied] = useState(false);
 
-  const handleCopy = () => {
-    navigator.clipboard.writeText(registrationId);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
+  const handleCopy = async () => {
+    try {
+      if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+        await navigator.clipboard.writeText(registrationId);
+        setCopied(true);
+        setTimeout(() => setCopied(false), 2000);
+      }
+    } catch {
+      // Clipboard API unavailable or permission denied; ID remains selectable via select-all
+    }
   };
 
   const handlePrint = () => {
@@ -132,7 +138,7 @@ export function SuccessScreen({
             <a
               href="https://t.me/AUPPTechnologyCenter"
               target="_blank"
-              rel="noreferrer"
+              rel="noopener noreferrer"
               className="text-brand-blue font-semibold hover:underline inline-flex items-center gap-0.5"
             >
               @AUPPTechnologyCenter
