@@ -1,28 +1,54 @@
+import http.client
 import json
 import os
 import sys
 import urllib.error
+import urllib.parse
 import urllib.request
 import uuid
 
 
 BASE = os.environ.get("TEST_BASE_URL", "http://localhost:3005")
+if urllib.parse.urlparse(BASE).hostname in ("localhost", "127.0.0.1", "::1"):
+    urllib.request.install_opener(
+        urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    )
+_ip_counter = 10
 
 
-def post_json(path: str, payload: dict):
+def next_test_ip() -> str:
+    global _ip_counter
+    _ip_counter += 1
+    return f"198.51.100.{(_ip_counter % 200) + 1}"
+
+
+def post_json(path: str, payload: dict, extra_headers: dict | None = None):
+    headers = {
+        "Content-Type": "application/json",
+        "X-Forwarded-For": next_test_ip(),
+    }
+    if extra_headers:
+        headers.update(extra_headers)
     req = urllib.request.Request(
         f"{BASE}{path}",
         data=json.dumps(payload).encode("utf-8"),
-        headers={"Content-Type": "application/json"},
+        headers=headers,
     )
     try:
         with urllib.request.urlopen(req) as res:
-            return res.status, json.loads(res.read().decode("utf-8"))
+            hdrs = {k.lower(): v for k, v in res.headers.items()}
+            return res.status, json.loads(res.read().decode("utf-8")), hdrs
     except urllib.error.HTTPError as exc:
-        return exc.code, json.loads(exc.read().decode("utf-8"))
+        hdrs = {k.lower(): v for k, v in exc.headers.items()}
+        return exc.code, json.loads(exc.read().decode("utf-8")), hdrs
 
 
-def post_multipart(path: str, payload: dict, files: dict):
+def post_multipart(
+    path: str,
+    payload: dict,
+    files: dict | list[tuple[str, tuple[str, str, bytes]]],
+    extra_headers: dict | None = None,
+):
     boundary = f"----ACTSmartBoundary{uuid.uuid4().hex}"
     chunks = []
 
@@ -35,8 +61,9 @@ def post_multipart(path: str, payload: dict, files: dict):
         ).encode("utf-8")
     )
 
+    items = files.items() if isinstance(files, dict) else files
     # binary file fields
-    for field_name, (filename, content_type, data_bytes) in files.items():
+    for field_name, (filename, content_type, data_bytes) in items:
         header = (
             f"--{boundary}\r\n"
             f'Content-Disposition: form-data; name="{field_name}"; filename="{filename}"\r\n'
@@ -47,16 +74,59 @@ def post_multipart(path: str, payload: dict, files: dict):
     chunks.append(f"--{boundary}--\r\n".encode("utf-8"))
     body = b"".join(chunks)
 
+    headers = {
+        "Content-Type": f"multipart/form-data; boundary={boundary}",
+        "X-Forwarded-For": next_test_ip(),
+    }
+    if extra_headers:
+        headers.update(extra_headers)
+
     req = urllib.request.Request(
         f"{BASE}{path}",
         data=body,
-        headers={"Content-Type": f"multipart/form-data; boundary={boundary}"},
+        headers=headers,
     )
     try:
         with urllib.request.urlopen(req) as res:
-            return res.status, json.loads(res.read().decode("utf-8"))
+            hdrs = {k.lower(): v for k, v in res.headers.items()}
+            return res.status, json.loads(res.read().decode("utf-8")), hdrs
     except urllib.error.HTTPError as exc:
-        return exc.code, json.loads(exc.read().decode("utf-8"))
+        hdrs = {k.lower(): v for k, v in exc.headers.items()}
+        return exc.code, json.loads(exc.read().decode("utf-8")), hdrs
+
+
+def post_chunked_oversized(path: str, total_bytes: int):
+    parsed = urllib.parse.urlparse(BASE)
+    conn_cls = (
+        http.client.HTTPSConnection
+        if parsed.scheme == "https"
+        else http.client.HTTPConnection
+    )
+    conn = conn_cls(parsed.hostname, parsed.port)
+    conn.putrequest("POST", path)
+    conn.putheader("Content-Type", "application/json")
+    conn.putheader("Transfer-Encoding", "chunked")
+    conn.putheader("X-Forwarded-For", next_test_ip())
+    conn.endheaders()
+
+    chunk = (b'{"pad":"' + b"A" * 16384 + b'"}')
+    sent = 0
+    try:
+        while sent < total_bytes:
+            conn.send(f"{len(chunk):x}\r\n".encode("ascii"))
+            conn.send(chunk + b"\r\n")
+            sent += len(chunk)
+        conn.send(b"0\r\n\r\n")
+    except (BrokenPipeError, ConnectionResetError):
+        pass
+
+    res = conn.getresponse()
+    raw = res.read().decode("utf-8", errors="replace")
+    conn.close()
+    try:
+        return res.status, json.loads(raw)
+    except Exception:
+        return res.status, {"raw": raw}
 
 
 def make_student_individual():
@@ -266,29 +336,37 @@ def make_digital_startup(track="Digital Startup Track"):
 
 
 def test_endpoints():
-    # 1. Page routes
+    # 1. Page routes & security headers
     for route in ["/", "/form/cohort-3/student", "/form/cohort-3/digital-startup", "/form/cohort-3/startup"]:
         with urllib.request.urlopen(f"{BASE}{route}") as res:
             print(f"GET {route} -> {res.status}")
             assert res.status == 200
+            if route == "/":
+                csp = res.headers.get("Content-Security-Policy", "")
+                assert "script-src-attr 'none'" in csp, f"Missing script-src-attr in CSP: {csp}"
+                assert res.headers.get("Cross-Origin-Opener-Policy") == "same-origin"
+                assert res.headers.get("Cross-Origin-Resource-Policy") == "same-origin"
+                assert res.headers.get("X-Permitted-Cross-Domain-Policies") == "none"
 
     # 2. Student Individual submission
-    status, data = post_json("/api/submit", make_student_individual())
+    status, data, headers = post_json("/api/submit", make_student_individual())
     print("POST Student Individual ->", status, data)
     assert status == 200 and data["success"] is True and "ACT-C3-STU" in data["registrationId"]
+    assert "no-store" in headers.get("cache-control", "").lower()
 
     # 3. Student Team submission (with full E1–E12 member)
-    status, data = post_json("/api/submit", make_student_team())
+    status, data, _ = post_json("/api/submit", make_student_team())
     print("POST Student Team ->", status, data)
     assert status == 200 and data["success"] is True and "ACT-C3-STU" in data["registrationId"]
 
     # 4. Digital Startup Track multipart submission with real PDF uploads
     dummy_pdf = b"%PDF-1.4\n1 0 obj <<>> endobj\ntrailer <<>>\n%%EOF\n"
+    dummy_png = b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR"
     dig_multipart = make_digital_startup("Digital Startup Track")
     dig_multipart.pop("registrationProofLink", None)
     for m in dig_multipart["teamMembers"]:
         m.pop("cvLink", None)
-    status, data = post_multipart(
+    status, data, _ = post_multipart(
         "/api/submit",
         dig_multipart,
         files={
@@ -311,7 +389,7 @@ def test_endpoints():
     msme = make_digital_startup("Non-Digital-MSME Track")
     msme["pitchDeckUrl"] = "https://drive.google.com/file/d/msme-deck/view"
     msme["businessModelCanvasUrl"] = "https://drive.google.com/file/d/msme-bmc/view"
-    status, data = post_json("/api/submit", msme)
+    status, data, _ = post_json("/api/submit", msme)
     print("POST Non-Digital-MSME JSON ->", status, data)
     assert status == 200 and data["success"] is True
 
@@ -320,13 +398,13 @@ def test_endpoints():
     ideation["startupStage"] = "Ideation"
     ideation["pitchDeckUrl"] = "https://drive.google.com/file/d/deck/view"
     ideation["businessModelCanvasUrl"] = "https://drive.google.com/file/d/bmc/view"
-    status, data = post_json("/api/submit", ideation)
+    status, data, _ = post_json("/api/submit", ideation)
     print("POST Digital Startup Ideation (expected 422) ->", status, data.get("fieldErrors"))
     assert status == 422 and "startupStage" in data.get("fieldErrors", {})
 
     over_limit = make_student_individual()
     over_limit["problemStatement"] = " ".join(["word"] * 105)
-    status, data = post_json("/api/submit", over_limit)
+    status, data, _ = post_json("/api/submit", over_limit)
     print("POST Student >100 words (expected 422) ->", status, data.get("fieldErrors"))
     assert status == 422 and "problemStatement" in data.get("fieldErrors", {})
 
@@ -334,7 +412,7 @@ def test_endpoints():
     missing_refs["pitchDeckUrl"] = "https://drive.google.com/file/d/deck/view"
     missing_refs["businessModelCanvasUrl"] = "https://drive.google.com/file/d/bmc/view"
     missing_refs["references"] = missing_refs["references"][:2]
-    status, data = post_json("/api/submit", missing_refs)
+    status, data, _ = post_json("/api/submit", missing_refs)
     print("POST Digital Startup <3 refs (expected 422) ->", status, data.get("fieldErrors"))
     assert status == 422 and "references" in data.get("fieldErrors", {})
 
@@ -342,7 +420,7 @@ def test_endpoints():
     missing_leader_fields = make_student_team()
     missing_leader_fields.pop("secondaryUniversity", None)
     missing_leader_fields.pop("linkedinUrl", None)
-    status, data = post_json("/api/submit", missing_leader_fields)
+    status, data, _ = post_json("/api/submit", missing_leader_fields)
     print("POST Student Team missing D12/D14 (expected 422) ->", status, data.get("fieldErrors"))
     assert (
         status == 422
@@ -353,21 +431,21 @@ def test_endpoints():
     # 6c. Student availability unchecked without F2 (422) vs with F2 (200)
     avail_conflict_no_f2 = make_student_individual()
     avail_conflict_no_f2["availHackathon"] = False
-    status, data = post_json("/api/submit", avail_conflict_no_f2)
+    status, data, _ = post_json("/api/submit", avail_conflict_no_f2)
     print("POST Student unchecked F1 without F2 (expected 422) ->", status, data.get("fieldErrors"))
     assert status == 422 and "attendanceExplanation" in data.get("fieldErrors", {})
 
     avail_conflict_with_f2 = make_student_individual()
     avail_conflict_with_f2["availHackathon"] = False
     avail_conflict_with_f2["attendanceExplanation"] = "Final university exam scheduled on Saturday morning."
-    status, data = post_json("/api/submit", avail_conflict_with_f2)
+    status, data, _ = post_json("/api/submit", avail_conflict_with_f2)
     print("POST Student unchecked F1 with F2 (expected 200) ->", status, data)
     assert status == 200 and data["success"] is True
 
     # 6d. Student consentAgreed=False (expected 422)
     no_consent = make_student_individual()
     no_consent["consentAgreed"] = False
-    status, data = post_json("/api/submit", no_consent)
+    status, data, _ = post_json("/api/submit", no_consent)
     print("POST Student consentAgreed=False (expected 422) ->", status, data.get("fieldErrors"))
     assert status == 422 and "consentAgreed" in data.get("fieldErrors", {})
 
@@ -379,7 +457,7 @@ def test_endpoints():
     dig_missing["teamMembers"][0]["workingAvailability"] = "Part-Time"
     dig_missing["teamMembers"][1].pop("cvLink", None)
     dig_missing["consentAgreed"] = False
-    status, data = post_json("/api/submit", dig_missing)
+    status, data, _ = post_json("/api/submit", dig_missing)
     print("POST Digital Startup missing proof/CV/Full-Time/consent (expected 422) ->", status, data.get("fieldErrors"))
     fe = data.get("fieldErrors", {})
     assert (
@@ -389,36 +467,46 @@ def test_endpoints():
         and "consentAgreed" in fe
     )
 
-    # 6f. Security: javascript: scheme rejected in demoUrl (expected 422)
-    bad_url = make_digital_startup()
-    bad_url["pitchDeckUrl"] = "https://drive.google.com/file/d/deck/view"
-    bad_url["businessModelCanvasUrl"] = "https://drive.google.com/file/d/bmc/view"
-    bad_url["demoUrl"] = "javascript:alert(1)"
-    status, data = post_json("/api/submit", bad_url)
-    print("POST Digital Startup javascript: demoUrl (expected 422) ->", status, data.get("fieldErrors"))
-    assert status == 422 and "demoUrl" in data.get("fieldErrors", {})
+    # 6f. Security: javascript: and internal/private IP URLs rejected (expected 422)
+    for bad_target in [
+        "javascript:alert(1)",
+        "http://127.0.0.1/test",
+        "http://169.254.169.254/latest/meta-data/",
+        "https://192.168.1.1/admin",
+    ]:
+        bad_url = make_digital_startup()
+        bad_url["pitchDeckUrl"] = "https://drive.google.com/file/d/deck/view"
+        bad_url["businessModelCanvasUrl"] = "https://drive.google.com/file/d/bmc/view"
+        bad_url["demoUrl"] = bad_target
+        status, data, _ = post_json("/api/submit", bad_url)
+        print(f"POST Digital Startup bad demoUrl {bad_target} (expected 422) ->", status)
+        assert status == 422 and "demoUrl" in data.get("fieldErrors", {})
 
-    # 6g. Security: spoofed PDF magic bytes rejected (expected 400)
+    # 6g. Security: spoofed PDF magic bytes rejected AND atomic cleanup (no orphan dir)
+    uploads_root = os.path.join(os.getcwd(), "data", "uploads")
+    before_dirs = set(os.listdir(uploads_root)) if os.path.isdir(uploads_root) else set()
     spoof_dig = make_digital_startup()
     spoof_dig.pop("registrationProofLink", None)
     for m in spoof_dig["teamMembers"]:
         m.pop("cvLink", None)
-    status, data = post_multipart(
+    status, data, _ = post_multipart(
         "/api/submit",
         spoof_dig,
         files={
-            "registrationProof": ("fake.pdf", "application/pdf", b"<html><script>alert(1)</script></html>"),
             "memberCv_1": ("vathanak-cv.pdf", "application/pdf", dummy_pdf),
+            "registrationProof": ("fake.pdf", "application/pdf", b"<html><script>alert(1)</script></html>"),
             "memberCv_2": ("sovanarith-cv.pdf", "application/pdf", dummy_pdf),
             "pitchDeck": ("deck.pdf", "application/pdf", dummy_pdf),
             "businessModelCanvas": ("bmc.pdf", "application/pdf", dummy_pdf),
         },
     )
+    after_dirs = set(os.listdir(uploads_root)) if os.path.isdir(uploads_root) else set()
     print("POST Digital Startup spoofed magic bytes (expected 400) ->", status, data)
     assert status == 400
+    assert before_dirs == after_dirs, f"Orphan upload directory created: {after_dirs - before_dirs}"
 
     # 6h. Security: unexpected multipart field key rejected (path traversal defense, expected 400)
-    status, data = post_multipart(
+    status, data, _ = post_multipart(
         "/api/submit",
         make_student_individual(),
         files={"../../evil": ("bad.pdf", "application/pdf", dummy_pdf)},
@@ -426,14 +514,167 @@ def test_endpoints():
     print("POST unexpected upload field key (expected 400) ->", status, data)
     assert status == 400
 
+    # 6i. Security: Origin / Sec-Fetch-Site / Referer CSRF defenses (expected 403)
+    status, _, _ = post_json(
+        "/api/submit",
+        make_student_individual(),
+        extra_headers={"Origin": "https://evil.example"},
+    )
+    print("POST cross-origin Origin (expected 403) ->", status)
+    assert status == 403
+
+    status, _, _ = post_json(
+        "/api/submit",
+        make_student_individual(),
+        extra_headers={"Sec-Fetch-Site": "cross-site"},
+    )
+    print("POST Sec-Fetch-Site: cross-site (expected 403) ->", status)
+    assert status == 403
+
+    status, _, _ = post_json(
+        "/api/submit",
+        make_student_individual(),
+        extra_headers={"Referer": "https://evil.example/form"},
+    )
+    print("POST cross-origin Referer (expected 403) ->", status)
+    assert status == 403
+
+    # 6j. Security: Unsupported Content-Type (expected 415)
+    req_415 = urllib.request.Request(
+        f"{BASE}/api/submit",
+        data=b"hello",
+        headers={"Content-Type": "text/plain", "X-Forwarded-For": next_test_ip()},
+    )
+    try:
+        urllib.request.urlopen(req_415)
+        assert False, "Expected HTTP 415"
+    except urllib.error.HTTPError as exc:
+        print("POST text/plain (expected 415) ->", exc.code)
+        assert exc.code == 415
+
+    # 6k. Security: Oversized JSON with Content-Length AND chunked encoding (expected 413)
+    huge_payload = {"pad": "A" * (520 * 1024)}
+    status, _, _ = post_json("/api/submit", huge_payload)
+    print("POST oversized JSON Content-Length (expected 413) ->", status)
+    assert status == 413
+
+    status, _ = post_chunked_oversized("/api/submit", 600 * 1024)
+    print("POST oversized JSON chunked (expected 413) ->", status)
+    assert status == 413
+
+    # 6l. Security: Student upload rejected, PDF-only PNG rejected, memberCv_3 > teamSize rejected, duplicate key rejected
+    status, _, _ = post_multipart(
+        "/api/submit",
+        make_student_individual(),
+        files={"pitchDeck": ("deck.pdf", "application/pdf", dummy_pdf)},
+    )
+    print("POST student with file upload (expected 400) ->", status)
+    assert status == 400
+
+    png_pitch = make_digital_startup()
+    png_pitch.pop("registrationProofLink", None)
+    for m in png_pitch["teamMembers"]:
+        m.pop("cvLink", None)
+    status, _, _ = post_multipart(
+        "/api/submit",
+        png_pitch,
+        files={
+            "registrationProof": ("moc.png", "image/png", dummy_png),
+            "memberCv_1": ("cv1.pdf", "application/pdf", dummy_pdf),
+            "memberCv_2": ("cv2.pdf", "application/pdf", dummy_pdf),
+            "pitchDeck": ("deck.png", "image/png", dummy_png),
+            "businessModelCanvas": ("bmc.pdf", "application/pdf", dummy_pdf),
+        },
+    )
+    print("POST PNG in PDF-only pitchDeck (expected 400) ->", status)
+    assert status == 400
+
+    extra_cv = make_digital_startup()
+    extra_cv["pitchDeckUrl"] = "https://drive.google.com/file/d/deck/view"
+    extra_cv["businessModelCanvasUrl"] = "https://drive.google.com/file/d/bmc/view"
+    status, _, _ = post_multipart(
+        "/api/submit",
+        extra_cv,
+        files={"memberCv_3": ("cv3.pdf", "application/pdf", dummy_pdf)},
+    )
+    print("POST memberCv_3 when teamSize=2 (expected 400) ->", status)
+    assert status == 400
+
+    dup_key = make_digital_startup()
+    dup_key["businessModelCanvasUrl"] = "https://drive.google.com/file/d/bmc/view"
+    status, _, _ = post_multipart(
+        "/api/submit",
+        dup_key,
+        files=[
+            ("pitchDeck", ("deck1.pdf", "application/pdf", dummy_pdf)),
+            ("pitchDeck", ("deck2.pdf", "application/pdf", dummy_pdf)),
+        ],
+    )
+    print("POST duplicate multipart key (expected 400) ->", status)
+    assert status == 400
+
+    # 6m. Security: Disallowed enum values & control characters (expected 422)
+    bad_enum = make_digital_startup()
+    bad_enum["pitchDeckUrl"] = "https://drive.google.com/file/d/deck/view"
+    bad_enum["businessModelCanvasUrl"] = "https://drive.google.com/file/d/bmc/view"
+    bad_enum["registrationStatus"] = "registered"
+    status, data, _ = post_json("/api/submit", bad_enum)
+    print("POST disallowed registrationStatus enum (expected 422) ->", status)
+    assert status == 422 and "registrationStatus" in data.get("fieldErrors", {})
+
+    bad_ctrl = make_student_individual()
+    bad_ctrl["fullName"] = "Sokha\x00Chan"
+    status, data, _ = post_json("/api/submit", bad_ctrl)
+    print("POST control char in fullName (expected 422) ->", status)
+    assert status == 422 and "fullName" in data.get("fieldErrors", {})
+
+    # 6n. Security: Formula injection neutralization + disability data minimization in JSONL
+    inj_student = make_student_individual()
+    inj_student["ideaName"] = "=CMD|' /C calc'!A0"
+    inj_student["currentJob"] = "|calc"
+    inj_student["disabilityStatus"] = "No"
+    inj_student["disabilityTypes"] = ["Visual"]
+    inj_student["disabilityTypeOther"] = "ShouldBeCleared"
+    status, data, _ = post_json("/api/submit", inj_student)
+    print("POST formula injection + disability minimization ->", status, data)
+    assert status == 200 and data["success"] is True
+
+    reg_id = data["registrationId"]
+    jsonl_path = os.path.join(os.getcwd(), "data", "submissions.jsonl")
+    stored_entry = None
+    with open(jsonl_path, "r", encoding="utf-8") as fh:
+        for line in fh:
+            if reg_id in line:
+                stored_entry = json.loads(line)
+                break
+    assert stored_entry is not None, "Expected stored JSONL entry"
+    rec = stored_entry["record"]
+    assert rec["ideaName"].startswith("'="), f"Formula not neutralized: {rec['ideaName']}"
+    assert rec["currentJob"].startswith("'|"), f"Pipe formula not neutralized: {rec['currentJob']}"
+    assert "disabilityTypes" not in rec, "Sensitive disabilityTypes should be stripped when disabilityStatus=No"
+    assert "disabilityTypeOther" not in rec, "Sensitive disabilityTypeOther should be stripped"
+
     # 7. Honeypot silent rejection
     bot = make_student_individual()
     bot["website_hp"] = "http://spam.example"
-    status, data = post_json("/api/submit", bot)
+    status, data, _ = post_json("/api/submit", bot)
     print("POST Honeypot ->", status, data)
     assert status == 200 and data["registrationId"] == "ACT-C3-OK"
 
-    print("\nALL API & MULTIPART VERIFICATION TESTS PASSED!")
+    # 8. Rate limiter enforcement (11th request from same IP -> 429 + Retry-After)
+    rate_ip = "198.51.100.250"
+    last_status = 0
+    last_headers = {}
+    for attempt in range(11):
+        last_status, _, last_headers = post_json(
+            "/api/submit",
+            bot,
+            extra_headers={"X-Forwarded-For": rate_ip},
+        )
+    print("POST 11th request from same IP (expected 429) ->", last_status, last_headers.get("retry-after"))
+    assert last_status == 429 and last_headers.get("retry-after")
+
+    print("\nALL API, MULTIPART & SECURITY VERIFICATION TESTS PASSED!")
 
 
 if __name__ == "__main__":

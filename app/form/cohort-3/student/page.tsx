@@ -1,7 +1,6 @@
 "use client";
 
-import React, { useRef, useState } from "react";
-import Image from "next/image";
+import React, { useMemo, useRef, useState } from "react";
 import { Header } from "@/components/layout/Header";
 import { Footer } from "@/components/layout/Footer";
 import { Card, CardHeader, SectionGroup } from "@/components/ui/Card";
@@ -11,9 +10,9 @@ import { Select } from "@/components/ui/Select";
 import { Textarea, countWords } from "@/components/ui/Textarea";
 import { RadioGroup } from "@/components/ui/RadioGroup";
 import { Checkbox } from "@/components/ui/Checkbox";
-import { Badge } from "@/components/ui/Badge";
 import { TurnstileWidget } from "@/components/ui/TurnstileWidget";
 import { SuccessScreen } from "@/components/form/SuccessScreen";
+import { FormProgressBar, ProgressStep } from "@/components/form/FormProgressBar";
 import {
   COHORT_3_CONFIG,
   CAMBODIA_PROVINCES,
@@ -203,7 +202,12 @@ export default function StudentRegistrationPage() {
   ) => {
     setMembers((prev) => {
       const updated = [...prev];
-      updated[index] = { ...updated[index], [field]: val };
+      const nextMember = { ...updated[index], [field]: val };
+      if (field === "disabilityStatus" && val !== "Yes") {
+        nextMember.disabilityTypes = [];
+        nextMember.disabilityTypeOther = "";
+      }
+      updated[index] = nextMember;
       return updated;
     });
   };
@@ -267,8 +271,8 @@ export default function StudentRegistrationPage() {
       industryInterestOther,
 
       disabilityStatus,
-      disabilityTypes,
-      disabilityTypeOther,
+      disabilityTypes: disabilityStatus === "Yes" ? disabilityTypes : [],
+      disabilityTypeOther: disabilityStatus === "Yes" ? disabilityTypeOther : "",
       accessibilityNeeds,
 
       ideaName,
@@ -313,11 +317,27 @@ export default function StudentRegistrationPage() {
         body: JSON.stringify(payload),
       });
 
-      const result = await res.json();
+      let result: {
+        success?: boolean;
+        error?: string;
+        fieldErrors?: Record<string, string[]>;
+        registrationId?: string;
+        submittedAt?: string;
+      } | null = null;
+      try {
+        result = await res.json();
+      } catch {
+        result = null;
+      }
 
-      if (!res.ok || !result.success) {
-        setSubmitError(result.error || "Please review the highlighted fields below.");
-        if (result.fieldErrors) {
+      if (!res.ok || !result?.success || !result.registrationId) {
+        setSubmitError(
+          result?.error ||
+            (res.status >= 500
+              ? "Server error while submitting your application. Please try again shortly."
+              : "Please review the highlighted fields below.")
+        );
+        if (result?.fieldErrors) {
           setFieldErrors(result.fieldErrors);
         }
         setTurnstileToken("");
@@ -336,6 +356,8 @@ export default function StudentRegistrationPage() {
       window.scrollTo({ top: 0, behavior: "smooth" });
     } catch (err) {
       console.error("Submission failed:", err);
+      setTurnstileToken("");
+      setTurnstileResetKey((k) => k + 1);
       setSubmitError("Network or server connection failed. Please try again.");
       requestAnimationFrame(() => {
         errorBannerRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
@@ -346,14 +368,15 @@ export default function StudentRegistrationPage() {
     }
   };
 
-  // Reusable Profile Fields Block (used as Section 3 for Individuals, Section 5 Part 2 for Team Leaders)
+  // Reusable Profile Fields Block (used as Section 3 for Individuals, Section 4 Part 2 for Team Leaders)
   const renderApplicantProfileFields = (isLeader: boolean) => {
-    const p = isLeader ? "D" : "B";
+    const q = (indNum: number, leaderNum: number) =>
+      isLeader ? `4.${leaderNum}` : `3.${indNum}`;
     return (
       <>
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4">
           <FormField
-            label={`${isLeader ? "D6" : "B1"}. Full Name`}
+            label={`${q(1, 7)} Full Name`}
             htmlFor="student-fullName"
             required
             error={getError("fullName")}
@@ -370,7 +393,7 @@ export default function StudentRegistrationPage() {
           </FormField>
 
           <FormField
-            label={`${isLeader ? "D7" : "B2"}. Gender`}
+            label={`${q(2, 8)} Gender`}
             htmlFor="student-gender"
             required
             error={getError("gender")}
@@ -387,9 +410,9 @@ export default function StudentRegistrationPage() {
           </FormField>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4">
           <FormField
-            label={`${isLeader ? "D8" : "B3"}. Email Address`}
+            label={`${q(3, 9)} Email Address`}
             htmlFor="student-email"
             required
             error={getError("email")}
@@ -410,7 +433,7 @@ export default function StudentRegistrationPage() {
           </FormField>
 
           <FormField
-            label={`${isLeader ? "D9" : "B4"}. Phone Number (Telegram Number)`}
+            label={`${q(4, 10)} Phone Number (Telegram Number)`}
             htmlFor="student-phone"
             required
             description="Used for interview notifications and cohort updates."
@@ -429,9 +452,9 @@ export default function StudentRegistrationPage() {
           </FormField>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4">
           <FormField
-            label={`${isLeader ? "D10" : "B5"}. Province or City You Are From`}
+            label={`${q(5, 11)} Province or City You Are From`}
             htmlFor="student-province"
             required
             error={getError("province")}
@@ -448,7 +471,7 @@ export default function StudentRegistrationPage() {
           </FormField>
 
           <FormField
-            label={`${isLeader ? "D11a" : "B6"}. Primary University`}
+            label={`${q(6, 12)} Primary University`}
             htmlFor="student-university"
             required
             error={getError("university") || getError("universityOther")}
@@ -474,9 +497,9 @@ export default function StudentRegistrationPage() {
           </FormField>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-x-4">
           <FormField
-            label={`${isLeader ? "D11b" : "B7"}. Major`}
+            label={`${q(7, 13)} Major`}
             htmlFor="student-major"
             required
             error={getError("major")}
@@ -492,7 +515,7 @@ export default function StudentRegistrationPage() {
           </FormField>
 
           <FormField
-            label={`${isLeader ? "D11c" : "B8"}. Year of Study`}
+            label={`${q(8, 14)} Year of Study`}
             htmlFor="student-year"
             required
             error={getError("yearOfStudy") || getError("yearOfStudyOther")}
@@ -523,7 +546,7 @@ export default function StudentRegistrationPage() {
           </FormField>
 
           <FormField
-            label={`${isLeader ? "D11d" : "B9"}. Expected Graduation Year`}
+            label={`${q(9, 15)} Expected Graduation Year`}
             htmlFor="student-grad"
             required
             error={getError("expectedGraduation")}
@@ -540,9 +563,9 @@ export default function StudentRegistrationPage() {
           </FormField>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4">
           <FormField
-            label={`${isLeader ? "D12" : "B10"}. Secondary University, Major and Year`}
+            label={`${q(10, 16)} Secondary University, Major and Year`}
             htmlFor="student-secondaryUniv"
             required={isLeader}
             optional={!isLeader}
@@ -568,7 +591,7 @@ export default function StudentRegistrationPage() {
           </FormField>
 
           <FormField
-            label={`${isLeader ? "D13" : "B11"}. Current Internship or Part-Time Job`}
+            label={`${q(11, 17)} Current Internship or Part-Time Job`}
             htmlFor="student-currentJob"
             optional
             description="Organization and position."
@@ -584,7 +607,7 @@ export default function StudentRegistrationPage() {
         </div>
 
         <FormField
-          label={`${isLeader ? "D14" : "B12"}. LinkedIn or Portfolio Link`}
+          label={`${q(12, 18)} LinkedIn or Portfolio Link`}
           htmlFor="student-linkedin"
           required={isLeader}
           optional={!isLeader}
@@ -605,7 +628,7 @@ export default function StudentRegistrationPage() {
         </FormField>
 
         <FormField
-          label={`${isLeader ? "D16" : "B13"}. Personal and Professional Background`}
+          label={`${q(13, 19)} Personal and Professional Background`}
           htmlFor="student-background"
           required
           description={
@@ -628,67 +651,37 @@ export default function StudentRegistrationPage() {
           />
         </FormField>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <FormField
-            label={`${isLeader ? "D15" : "B14"}. Your Role in a Startup Team`}
-            htmlFor="student-role"
-            required
-            error={getError("startupRole") || getError("startupRoleOther")}
-          >
-            <Select
-              id="student-role"
-              name="startupRole"
-              options={TEAM_ROLES}
-              value={startupRole}
-              hasError={Boolean(getError("startupRole"))}
-              onChange={(e) => setStartupRole(e.target.value)}
-              placeholder="Select your role..."
+        <FormField
+          label={`${q(14, 20)} Your Role in a Startup Team`}
+          htmlFor="student-role"
+          required
+          error={getError("startupRole") || getError("startupRoleOther")}
+        >
+          <Select
+            id="student-role"
+            name="startupRole"
+            options={TEAM_ROLES}
+            value={startupRole}
+            hasError={Boolean(getError("startupRole"))}
+            onChange={(e) => setStartupRole(e.target.value)}
+            placeholder="Select your role..."
+          />
+          {startupRole === "Other" && (
+            <Input
+              className="mt-2"
+              placeholder="Please specify your role..."
+              value={startupRoleOther}
+              hasError={Boolean(getError("startupRoleOther"))}
+              onChange={(e) => setStartupRoleOther(e.target.value)}
             />
-            {startupRole === "Other" && (
-              <Input
-                className="mt-2"
-                placeholder="Please specify your role..."
-                value={startupRoleOther}
-                hasError={Boolean(getError("startupRoleOther"))}
-                onChange={(e) => setStartupRoleOther(e.target.value)}
-              />
-            )}
-          </FormField>
-
-          {!isLeader && (
-            <FormField
-              label="B19. Which digital topic or industry are you most interested in?"
-              htmlFor="student-industry"
-              required
-              error={getError("industryInterest") || getError("industryInterestOther")}
-            >
-              <Select
-                id="student-industry"
-                name="industryInterest"
-                options={STARTUP_INDUSTRIES}
-                value={industryInterest}
-                hasError={Boolean(getError("industryInterest"))}
-                onChange={(e) => setIndustryInterest(e.target.value)}
-                placeholder="Select industry..."
-              />
-              {industryInterest === "Other" && (
-                <Input
-                  className="mt-2"
-                  placeholder="Please specify industry..."
-                  value={industryInterestOther}
-                  hasError={Boolean(getError("industryInterestOther"))}
-                  onChange={(e) => setIndustryInterestOther(e.target.value)}
-                />
-              )}
-            </FormField>
           )}
-        </div>
+        </FormField>
 
         <FormField
-          label={`${isLeader ? "D17" : "B15"}. Your Core Role and Skills`}
+          label={`${q(15, 21)} Your Core Role and Skills`}
           htmlFor="student-skills"
           required
-          description={`Based on the role you selected in ${p === "D" ? "D15" : "B14"}, describe your specific skills in that area. Give at least one concrete example of when you applied them successfully.`}
+          description={`Based on the role you selected in ${q(14, 20)}, describe your specific skills in that area. Give at least one concrete example of when you applied them successfully.`}
           maxWords={100}
           currentWords={countWords(coreSkills)}
           error={getError("coreSkills")}
@@ -704,9 +697,9 @@ export default function StudentRegistrationPage() {
           />
         </FormField>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4">
           <FormField
-            label={`${isLeader ? "D18" : "B16"}. Are you currently participating in any business-related program?`}
+            label={`${q(16, 22)} Are you currently participating in any business-related program?`}
             htmlFor="student-currProg"
             required
             error={getError("hasCurrentPrograms") || getError("currentProgramsDetail")}
@@ -732,7 +725,7 @@ export default function StudentRegistrationPage() {
           </FormField>
 
           <FormField
-            label={`${isLeader ? "D19" : "B17"}. Have you participated in any business-related program in the past?`}
+            label={`${q(17, 23)} Have you participated in any business-related program in the past?`}
             htmlFor="student-pastProg"
             required
             error={getError("hasPastPrograms") || getError("pastProgramsDetail")}
@@ -760,31 +753,59 @@ export default function StudentRegistrationPage() {
         </div>
 
         {!isLeader && (
-          <FormField
-            label="B18. Are you open to being matched with teammates from other universities?"
-            htmlFor="student-match"
-            required
-            error={getError("openToMatch") || getError("matchSkillsNeeded")}
-          >
-            <Select
-              id="student-match"
-              name="openToMatch"
-              options={["Yes", "No"]}
-              value={openToMatch}
-              hasError={Boolean(getError("openToMatch"))}
-              onChange={(e) => setOpenToMatch(e.target.value)}
-              placeholder="Select Yes or No..."
-            />
-            {openToMatch === "Yes" && (
-              <Input
-                className="mt-2"
-                placeholder="If yes, what skills are you looking for in teammates?"
-                value={matchSkillsNeeded}
-                hasError={Boolean(getError("matchSkillsNeeded"))}
-                onChange={(e) => setMatchSkillsNeeded(e.target.value)}
+          <>
+            <FormField
+              label="3.18 Are you open to being matched with teammates from other universities?"
+              htmlFor="student-match"
+              required
+              error={getError("openToMatch") || getError("matchSkillsNeeded")}
+            >
+              <Select
+                id="student-match"
+                name="openToMatch"
+                options={["Yes", "No"]}
+                value={openToMatch}
+                hasError={Boolean(getError("openToMatch"))}
+                onChange={(e) => setOpenToMatch(e.target.value)}
+                placeholder="Select Yes or No..."
               />
-            )}
-          </FormField>
+              {openToMatch === "Yes" && (
+                <Input
+                  className="mt-2"
+                  placeholder="If yes, what skills are you looking for in teammates?"
+                  value={matchSkillsNeeded}
+                  hasError={Boolean(getError("matchSkillsNeeded"))}
+                  onChange={(e) => setMatchSkillsNeeded(e.target.value)}
+                />
+              )}
+            </FormField>
+
+            <FormField
+              label="3.19 Which digital topic or industry are you most interested in?"
+              htmlFor="student-industry"
+              required
+              error={getError("industryInterest") || getError("industryInterestOther")}
+            >
+              <Select
+                id="student-industry"
+                name="industryInterest"
+                options={STARTUP_INDUSTRIES}
+                value={industryInterest}
+                hasError={Boolean(getError("industryInterest"))}
+                onChange={(e) => setIndustryInterest(e.target.value)}
+                placeholder="Select industry..."
+              />
+              {industryInterest === "Other" && (
+                <Input
+                  className="mt-2"
+                  placeholder="Please specify industry..."
+                  value={industryInterestOther}
+                  hasError={Boolean(getError("industryInterestOther"))}
+                  onChange={(e) => setIndustryInterestOther(e.target.value)}
+                />
+              )}
+            </FormField>
+          </>
         )}
 
         {/* Disability & Accessibility (Optional — PDF p. 6 / p. 10) */}
@@ -798,7 +819,7 @@ export default function StudentRegistrationPage() {
 
           <div className="space-y-3">
             <FormField
-              label="1. Do you identify as a person with a disability?"
+              label={`${q(20, 24)} Do you identify as a person with a disability?`}
               htmlFor="student-disabilityStatus"
               optional
             >
@@ -806,7 +827,14 @@ export default function StudentRegistrationPage() {
                 id="student-disabilityStatus"
                 options={["Yes", "No", "Prefer not to say"]}
                 value={disabilityStatus}
-                onChange={(e) => setDisabilityStatus(e.target.value)}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setDisabilityStatus(val);
+                  if (val !== "Yes") {
+                    setDisabilityTypes([]);
+                    setDisabilityTypeOther("");
+                  }
+                }}
                 placeholder="Select..."
               />
             </FormField>
@@ -814,7 +842,7 @@ export default function StudentRegistrationPage() {
             {disabilityStatus === "Yes" && (
               <FormField
                 asFieldset
-                label="2. If yes, which best describes your disability? (Select all that apply)"
+                label="If yes, which best describes your disability? (Select all that apply)"
                 optional
               >
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 pl-3 border-l-2 border-brand-line">
@@ -839,7 +867,7 @@ export default function StudentRegistrationPage() {
             )}
 
             <FormField
-              label="3. Is there anything we should arrange so you can fully take part?"
+              label={`${q(21, 25)} Is there anything we should arrange so you can fully take part?`}
               htmlFor="student-accessibilityNeeds"
               optional
               description="Examples: wheelchair access, sign language interpreter, materials in large print, a quiet space, extra time."
@@ -857,9 +885,34 @@ export default function StudentRegistrationPage() {
     );
   };
 
+  const progressSteps = useMemo<ProgressStep[]>(
+    () =>
+      registrationType === "Team"
+        ? [
+            { id: "section-1", number: 1, shortLabel: "About", title: "About ACTSmart" },
+            { id: "section-2", number: 2, shortLabel: "Register", title: "Type of Registration" },
+            { id: "section-3", number: 3, shortLabel: "Startup", title: "About Your Tech Startup" },
+            { id: "section-4", number: 4, shortLabel: "Team", title: "Team Information" },
+            { id: "section-5", number: 5, shortLabel: "Schedule", title: "Availability Commitment" },
+            { id: "section-6", number: 6, shortLabel: "Consent", title: "Consent and Agreement" },
+          ]
+        : [
+            { id: "section-1", number: 1, shortLabel: "About", title: "About ACTSmart" },
+            { id: "section-2", number: 2, shortLabel: "Register", title: "Type of Registration" },
+            { id: "section-3", number: 3, shortLabel: "Profile", title: "Individual Applicant Profile" },
+            { id: "section-4", number: 4, shortLabel: "Idea", title: "About Your Idea" },
+            { id: "section-5", number: 5, shortLabel: "Schedule", title: "Availability Commitment" },
+            { id: "section-6", number: 6, shortLabel: "Consent", title: "Consent and Agreement" },
+          ],
+    [registrationType]
+  );
+
   return (
     <div className="min-h-screen bg-brand-bg flex flex-col font-sans">
-      <Header currentTrack="student" />
+      <Header
+        currentTrack="student"
+        bottomBar={!successData ? <FormProgressBar steps={progressSteps} accent="blue" /> : undefined}
+      />
 
       <main className="flex-1 max-w-4xl w-full mx-auto px-4 py-8 sm:py-12">
         {successData ? (
@@ -869,38 +922,20 @@ export default function StudentRegistrationPage() {
               applicantName={fullName || (registrationType === "Team" ? teamName : "Applicant")}
               trackName="Student Startup Program"
               submittedAt={successData.submittedAt}
-              onReset={() => setSuccessData(null)}
+              onReset={() => {
+                setSuccessData(null);
+                setTurnstileToken("");
+                setTurnstileResetKey((k) => k + 1);
+              }}
             />
           </Card>
         ) : (
           <Card>
             {/* Section 1: About ACTSmart */}
-            <CardHeader>
-              <div className="flex justify-center mb-5">
-                <div className="h-14 w-40 relative">
-                  <Image
-                    src="/assets/logo/actsmart-logo.png"
-                    alt="ACTSmart Logo"
-                    fill
-                    className="object-contain"
-                    priority
-                  />
-                </div>
-              </div>
-
-              <div className="flex justify-center gap-2 mb-3">
-                <Badge variant="cohort">ACTSmart #Cohort3</Badge>
-                <Badge variant="track">Track 1 &bull; Student Startup</Badge>
-              </div>
-
-              <h1 className="text-2xl sm:text-3xl font-bold text-brand-blue text-center mb-3">
+            <CardHeader id="section-1">
+              <h1 className="text-2xl sm:text-3xl font-bold text-brand-blue text-center mb-6">
                 {track.name}
               </h1>
-
-              <div className="bg-brand-skyLight text-brand-body text-xs sm:text-sm px-4 py-2.5 rounded-xl border border-brand-line text-center max-w-xl mx-auto mb-6">
-                <strong>Section 1:</strong> About ACTSmart &bull;{" "}
-                <strong>Category:</strong> Student Startup
-              </div>
 
               <div className="text-left space-y-4 mb-2">
                 <div className="border-l-4 border-brand-green pl-3.5">
@@ -932,10 +967,10 @@ export default function StudentRegistrationPage() {
                     How to Apply
                   </h4>
                   <p className="text-brand-muted leading-relaxed">
-                    <strong className="text-brand-blue">Individual:</strong> You must apply with your idea. Complete Section 3 (including the About Your Idea questions at the end of Section 3), then Section 6 and Section 7.
+                    <strong className="text-brand-blue">Individual:</strong> You must apply with your idea. Complete Section 3 (Individual Applicant Profile), Section 4 (About Your Idea), Section 5 (Availability Commitment), and Section 6 (Consent and Agreement).
                   </p>
                   <p className="text-brand-muted leading-relaxed">
-                    <strong className="text-brand-blue">Team:</strong> You must apply with an idea. Only one application form is submitted for the whole team, completed by the team leader. Complete Section 4, Section 5, Section 6, and Section 7.
+                    <strong className="text-brand-blue">Team:</strong> You must apply with an idea. Only one application form is submitted for the whole team, completed by the team leader. Complete Section 3 (About Your Tech Startup), Section 4 (Team Information), Section 5 (Availability Commitment), and Section 6 (Consent and Agreement).
                   </p>
                 </div>
 
@@ -980,7 +1015,7 @@ export default function StudentRegistrationPage() {
                             Telegram:{" "}
                             <a
                               href={
-                                c.telegram.startsWith("http")
+                                c.telegram.startsWith("https://")
                                   ? c.telegram
                                   : `https://t.me/${c.telegram.replace("@", "")}`
                               }
@@ -1042,13 +1077,14 @@ export default function StudentRegistrationPage() {
 
               {/* Section 2: Type of Registration */}
               <SectionGroup
+                id="section-2"
                 step="2"
                 title="Type of Registration"
                 subtitle="Choose whether you are applying individually or as a startup team"
               >
                 <FormField
                   asFieldset
-                  label="A1. How are you registering?"
+                  label="2.1 How are you registering?"
                   required
                   error={getError("registrationType")}
                 >
@@ -1061,13 +1097,11 @@ export default function StudentRegistrationPage() {
                       {
                         value: "Individual",
                         label: "Individual",
-                        sublabel: "Continue to Section 3 (including your idea), then Section 6 & 7.",
                         badge: "Solo",
                       },
                       {
                         value: "Team",
                         label: "Team (2 to 4 members)",
-                        sublabel: "Continue to Section 4 (required), then Section 5, Section 6 & 7.",
                         badge: "Team",
                       },
                     ]}
@@ -1076,7 +1110,7 @@ export default function StudentRegistrationPage() {
 
                 <FormField
                   asFieldset
-                  label="Before we kick things off, how did you hear about ACTSmart?"
+                  label="2.2 Before we kick things off, how did you hear about ACTSmart?"
                   optional
                   description="Select all that apply."
                 >
@@ -1101,7 +1135,7 @@ export default function StudentRegistrationPage() {
                 </FormField>
 
                 <FormField
-                  label="A3. Have you joined an ACTSmart program before?"
+                  label="2.3 Have you joined an ACTSmart program before?"
                   htmlFor="student-joinedBefore"
                   required
                   error={getError("joinedBefore") || getError("joinedBeforeDetail")}
@@ -1127,26 +1161,25 @@ export default function StudentRegistrationPage() {
                 </FormField>
               </SectionGroup>
 
-              {/* INDIVIDUAL FLOW: Section 3 (Profile + Idea) */}
+              {/* INDIVIDUAL FLOW: Section 3 (Applicant Profile) & Section 4 (About Your Idea) */}
               {registrationType === "Individual" && (
-                <SectionGroup
-                  step="3"
-                  title="Individual Applicant Profile & Idea"
-                  subtitle="Individuals only. Team applicants provide profile details in Section 5."
-                >
-                  {renderApplicantProfileFields(false)}
+                <>
+                  <SectionGroup
+                    id="section-3"
+                    step="3"
+                    title="Individual Applicant Profile"
+                  >
+                    {renderApplicantProfileFields(false)}
+                  </SectionGroup>
 
-                  {/* About Your Idea (B20–B27) */}
-                  <div className="mt-8 pt-6 border-t border-brand-line">
-                    <h3 className="text-sm font-bold uppercase tracking-wider text-brand-blue mb-1">
-                      About Your Idea
-                    </h3>
-                    <p className="text-xs text-brand-muted mb-5">
-                      Required for individuals. Tell us about your idea so we can understand it.
-                    </p>
-
+                  <SectionGroup
+                    id="section-4"
+                    step="4"
+                    title="About Your Idea"
+                    subtitle="Required for individuals. Tell us about your idea so we can understand it."
+                  >
                     <FormField
-                      label="B20. Startup or idea name"
+                      label="4.1 Startup or idea name"
                       htmlFor="ind-ideaName"
                       required
                       description="If you do not have a name yet, write a temporary name."
@@ -1162,7 +1195,7 @@ export default function StudentRegistrationPage() {
                     </FormField>
 
                     <FormField
-                      label="B21. Describe your idea in 1–2 sentences"
+                      label="4.2 Describe your idea in 1–2 sentences"
                       htmlFor="ind-ideaDesc"
                       required
                       description="What is it, and what does it do?"
@@ -1181,7 +1214,7 @@ export default function StudentRegistrationPage() {
                     </FormField>
 
                     <FormField
-                      label="B22. What problem are you trying to solve?"
+                      label="4.3 What problem are you trying to solve?"
                       htmlFor="ind-problem"
                       required
                       description="Describe the problem clearly and explain why it matters."
@@ -1200,7 +1233,7 @@ export default function StudentRegistrationPage() {
                     </FormField>
 
                     <FormField
-                      label="B23. Who experiences this problem?"
+                      label="4.4 Who experiences this problem?"
                       htmlFor="ind-targetUsers"
                       required
                       description="Who are your target users or customers?"
@@ -1219,7 +1252,7 @@ export default function StudentRegistrationPage() {
                     </FormField>
 
                     <FormField
-                      label="B24. What is your solution?"
+                      label="4.5 What is your solution?"
                       htmlFor="ind-solution"
                       required
                       description="How does your idea solve the problem?"
@@ -1238,7 +1271,7 @@ export default function StudentRegistrationPage() {
                     </FormField>
 
                     <FormField
-                      label="B25. How is it different from what already exists?"
+                      label="4.6 How is it different from what already exists?"
                       htmlFor="ind-diff"
                       required
                       description="What do people use today, and why would they choose your idea instead?"
@@ -1258,7 +1291,7 @@ export default function StudentRegistrationPage() {
 
                     <FormField
                       asFieldset
-                      label="B26. What stage is your idea at?"
+                      label="4.7 What stage is your idea at?"
                       required
                       error={getError("stage")}
                     >
@@ -1272,7 +1305,7 @@ export default function StudentRegistrationPage() {
                     </FormField>
 
                     <FormField
-                      label="B27. What do you hope to achieve through this program?"
+                      label="4.8 What do you hope to achieve through this program?"
                       htmlFor="ind-goals"
                       required
                       description="What kind of support do you need most?"
@@ -1289,63 +1322,37 @@ export default function StudentRegistrationPage() {
                         onChange={(e) => setProgramGoals(e.target.value)}
                       />
                     </FormField>
-                  </div>
-                </SectionGroup>
+                  </SectionGroup>
+                </>
               )}
 
-              {/* TEAM FLOW: Section 4 (About Your Tech Startup) & Section 5 (Team Info) */}
+              {/* TEAM FLOW: Section 3 (About Your Tech Startup) & Section 4 (Team Info) */}
               {registrationType === "Team" && (
                 <>
                   <SectionGroup
-                    step="4"
+                    id="section-3"
+                    step="3"
                     title="About Your Tech Startup"
                     subtitle="Required for teams. Provide clear details about your startup idea and progress."
                   >
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                      <FormField
-                        label="C1. Startup or idea name"
-                        htmlFor="team-ideaName"
-                        required
-                        description="If you do not have a name yet, write a temporary name."
-                        error={getError("ideaName")}
-                      >
-                        <Input
-                          id="team-ideaName"
-                          placeholder="e.g. AgriBotics Cambodia"
-                          value={ideaName}
-                          hasError={Boolean(getError("ideaName"))}
-                          onChange={(e) => setIdeaName(e.target.value)}
-                        />
-                      </FormField>
-
-                      <FormField
-                        label="C8. Which industry best describes your idea?"
-                        htmlFor="team-industry"
-                        required
-                        error={getError("industryInterest") || getError("industryInterestOther")}
-                      >
-                        <Select
-                          id="team-industry"
-                          options={STARTUP_INDUSTRIES}
-                          value={industryInterest}
-                          hasError={Boolean(getError("industryInterest"))}
-                          onChange={(e) => setIndustryInterest(e.target.value)}
-                          placeholder="Select industry..."
-                        />
-                        {industryInterest === "Other" && (
-                          <Input
-                            className="mt-2"
-                            placeholder="Please specify industry..."
-                            value={industryInterestOther}
-                            hasError={Boolean(getError("industryInterestOther"))}
-                            onChange={(e) => setIndustryInterestOther(e.target.value)}
-                          />
-                        )}
-                      </FormField>
-                    </div>
+                    <FormField
+                      label="3.1 Startup or idea name"
+                      htmlFor="team-ideaName"
+                      required
+                      description="If you do not have a name yet, write a temporary name."
+                      error={getError("ideaName")}
+                    >
+                      <Input
+                        id="team-ideaName"
+                        placeholder="e.g. AgriBotics Cambodia"
+                        value={ideaName}
+                        hasError={Boolean(getError("ideaName"))}
+                        onChange={(e) => setIdeaName(e.target.value)}
+                      />
+                    </FormField>
 
                     <FormField
-                      label="C2. Describe your idea in 1–2 sentences"
+                      label="3.2 Describe your idea in 1–2 sentences"
                       htmlFor="team-ideaDesc"
                       required
                       description="What is it, and what does it do?"
@@ -1364,7 +1371,7 @@ export default function StudentRegistrationPage() {
                     </FormField>
 
                     <FormField
-                      label="C3. What problem or pain point are you trying to solve?"
+                      label="3.3 What problem or pain point are you trying to solve?"
                       htmlFor="team-problem"
                       required
                       description="Describe the problem clearly and explain why it matters."
@@ -1382,9 +1389,9 @@ export default function StudentRegistrationPage() {
                       />
                     </FormField>
 
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4">
                       <FormField
-                        label="C4. Who experiences this problem? Who are your target customers or users?"
+                        label="3.4 Who experiences this problem? Who are your target customers or users?"
                         htmlFor="team-targetUsers"
                         required
                         maxWords={100}
@@ -1402,7 +1409,7 @@ export default function StudentRegistrationPage() {
                       </FormField>
 
                       <FormField
-                        label="C5. What is your solution?"
+                        label="3.5 What is your solution?"
                         htmlFor="team-solution"
                         required
                         description="How does your idea solve the problem?"
@@ -1421,9 +1428,9 @@ export default function StudentRegistrationPage() {
                       </FormField>
                     </div>
 
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4">
                       <FormField
-                        label="C6. How is your idea different from what already exists?"
+                        label="3.6 How is your idea different from what already exists?"
                         htmlFor="team-diff"
                         required
                         description="What do people use today, and why would they choose your idea instead?"
@@ -1442,7 +1449,7 @@ export default function StudentRegistrationPage() {
                       </FormField>
 
                       <FormField
-                        label="C7. How do you plan to make money?"
+                        label="3.7 How do you plan to make money?"
                         htmlFor="team-revenue"
                         required
                         description="Describe your revenue model, even if it is an early guess."
@@ -1462,8 +1469,33 @@ export default function StudentRegistrationPage() {
                     </div>
 
                     <FormField
+                      label="3.8 Which industry best describes your idea?"
+                      htmlFor="team-industry"
+                      required
+                      error={getError("industryInterest") || getError("industryInterestOther")}
+                    >
+                      <Select
+                        id="team-industry"
+                        options={STARTUP_INDUSTRIES}
+                        value={industryInterest}
+                        hasError={Boolean(getError("industryInterest"))}
+                        onChange={(e) => setIndustryInterest(e.target.value)}
+                        placeholder="Select industry..."
+                      />
+                      {industryInterest === "Other" && (
+                        <Input
+                          className="mt-2"
+                          placeholder="Please specify industry..."
+                          value={industryInterestOther}
+                          hasError={Boolean(getError("industryInterestOther"))}
+                          onChange={(e) => setIndustryInterestOther(e.target.value)}
+                        />
+                      )}
+                    </FormField>
+
+                    <FormField
                       asFieldset
-                      label="C9. What stage is your idea at?"
+                      label="3.9 What stage is your idea at?"
                       required
                       error={getError("stage")}
                     >
@@ -1477,7 +1509,7 @@ export default function StudentRegistrationPage() {
                     </FormField>
 
                     <FormField
-                      label="C10. What progress have you made so far?"
+                      label="3.10 What progress have you made so far?"
                       htmlFor="team-progress"
                       required
                       description='For example: customer interviews, a prototype, pilot users or early revenue. Write "none yet" if you are just starting.'
@@ -1496,7 +1528,7 @@ export default function StudentRegistrationPage() {
                     </FormField>
 
                     <FormField
-                      label="C11. Why do you want to join the ACTSmart incubation program?"
+                      label="3.11 Why do you want to join the ACTSmart incubation program?"
                       htmlFor="team-whyJoin"
                       required
                       description="What kind of support are you seeking (mentorship, funding, connections, knowledge)? Please give at least three specific reasons."
@@ -1515,7 +1547,7 @@ export default function StudentRegistrationPage() {
                     </FormField>
 
                     <FormField
-                      label="C12. Why should ACTSmart select you or your team?"
+                      label="3.12 Why should ACTSmart select you or your team?"
                       htmlFor="team-whySelect"
                       required
                       description="Please give at least three specific reasons."
@@ -1534,7 +1566,7 @@ export default function StudentRegistrationPage() {
                     </FormField>
 
                     <FormField
-                      label="C13. Business plan or pitch document"
+                      label="3.13 Business plan or pitch document"
                       htmlFor="team-pitchUrl"
                       optional
                       description="Upload to Google Drive and share the link. Make sure it is accessible to p.proeun@aupptechcenter.com. If you have trouble uploading, contact Telegram 096 369 9669."
@@ -1554,11 +1586,12 @@ export default function StudentRegistrationPage() {
                     </FormField>
                   </SectionGroup>
 
-                  {/* Section 5: Team Information */}
+                  {/* Section 4: Team Information */}
                   <SectionGroup
-                    step="5"
+                    id="section-4"
+                    step="4"
                     title="Team Information"
-                    subtitle="Teams only. The team leader completes this section for the whole team."
+                    subtitle="The team leader completes this section for the whole team."
                   >
                     {/* Part 1: Team Overview */}
                     <div className="mb-8">
@@ -1566,9 +1599,9 @@ export default function StudentRegistrationPage() {
                         Part 1: Team Overview
                       </h3>
 
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4">
                         <FormField
-                          label="D1. Team name"
+                          label="4.1 Team name"
                           htmlFor="team-name"
                           required
                           description="Use a temporary name if you do not have one yet."
@@ -1584,7 +1617,7 @@ export default function StudentRegistrationPage() {
                         </FormField>
 
                         <FormField
-                          label="D2. Current team size, including the team leader"
+                          label="4.2 Current team size, including the team leader"
                           htmlFor="team-size"
                           required
                           description="Teams must have 2–4 members."
@@ -1603,9 +1636,9 @@ export default function StudentRegistrationPage() {
                         </FormField>
                       </div>
 
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4">
                         <FormField
-                          label="D3. How did your team come together?"
+                          label="4.3 How did your team come together?"
                           htmlFor="team-origin"
                           required
                           description="How long have you known or worked with each other?"
@@ -1624,7 +1657,7 @@ export default function StudentRegistrationPage() {
                         </FormField>
 
                         <FormField
-                          label="D4. What skills does your team have, and are there any gaps?"
+                          label="4.4 What skills does your team have, and are there any gaps?"
                           htmlFor="team-gaps"
                           required
                           description="For example, do you have someone who can build the product?"
@@ -1643,9 +1676,9 @@ export default function StudentRegistrationPage() {
                         </FormField>
                       </div>
 
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4">
                         <FormField
-                          label="D5a. Is every team member committed to the full program?"
+                          label="4.5 Is every team member committed to the full program?"
                           htmlFor="team-committed"
                           required
                           error={getError("teamCommitted")}
@@ -1661,7 +1694,7 @@ export default function StudentRegistrationPage() {
                         </FormField>
 
                         <FormField
-                          label="D5b. How many hours per week can each member dedicate?"
+                          label="4.6 How many hours per week can each member dedicate?"
                           htmlFor="team-hours"
                           required
                           error={getError("hoursPerWeek")}
@@ -1689,7 +1722,7 @@ export default function StudentRegistrationPage() {
                       {renderApplicantProfileFields(true)}
                     </div>
 
-                    {/* Part 3: Team Members (E1–E12 + Accessibility) */}
+                    {/* Part 3: Team Members */}
                     <div className="pt-6 border-t border-brand-line space-y-6">
                       <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-brand-lineLight">
                         <div>
@@ -1711,24 +1744,23 @@ export default function StudentRegistrationPage() {
                       {members.map((member, idx) => (
                         <div
                           key={idx}
-                          className="p-5 rounded-xl bg-brand-skyLight/25 border border-brand-line space-y-4"
+                          className="p-5 rounded-xl bg-brand-skyLight/25 border border-brand-line space-y-2"
                         >
-                          <div className="flex items-center justify-between border-b border-brand-lineLight pb-2.5">
+                          <div className="flex items-center justify-between border-b border-brand-lineLight pb-2.5 mb-3">
                             <span className="inline-flex items-center px-3 py-1 rounded-full bg-brand-blue text-white text-xs font-bold">
                               Member {idx + 1} (Team Member {idx + 2} of {teamSize})
                             </span>
-                            <span className="text-xs text-brand-muted">Fields E1–E12</span>
                           </div>
 
-                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                            <FormField label="E1. Full name" required>
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-3">
+                            <FormField label="4.26 Full name" required>
                               <Input
                                 placeholder="Member full name"
                                 value={member.fullName}
                                 onChange={(e) => updateMember(idx, "fullName", e.target.value)}
                               />
                             </FormField>
-                            <FormField label="E2. Gender" required>
+                            <FormField label="4.27 Gender" required>
                               <Select
                                 options={["Female", "Male", "Prefer not to say", "Other"]}
                                 value={member.gender}
@@ -1738,8 +1770,8 @@ export default function StudentRegistrationPage() {
                             </FormField>
                           </div>
 
-                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                            <FormField label="E3. Email address" required>
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-3">
+                            <FormField label="4.28 Email address" required>
                               <Input
                                 type="email"
                                 autoCorrect="off"
@@ -1750,7 +1782,7 @@ export default function StudentRegistrationPage() {
                                 onChange={(e) => updateMember(idx, "email", e.target.value)}
                               />
                             </FormField>
-                            <FormField label="E4. Phone number (Telegram number)" required>
+                            <FormField label="4.29 Phone number (Telegram number)" required>
                               <Input
                                 type="tel"
                                 placeholder="e.g. 012 345 678"
@@ -1760,8 +1792,8 @@ export default function StudentRegistrationPage() {
                             </FormField>
                           </div>
 
-                          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                            <FormField label="E5. University" required>
+                          <div className="grid grid-cols-1 sm:grid-cols-3 gap-x-3">
+                            <FormField label="4.30 University" required>
                               <Select
                                 options={CAMBODIAN_UNIVERSITIES}
                                 value={member.university}
@@ -1777,14 +1809,14 @@ export default function StudentRegistrationPage() {
                                 />
                               )}
                             </FormField>
-                            <FormField label="E6. Major" required>
+                            <FormField label="4.31 Major" required>
                               <Input
                                 placeholder="Major"
                                 value={member.major}
                                 onChange={(e) => updateMember(idx, "major", e.target.value)}
                               />
                             </FormField>
-                            <FormField label="E7. Year of study" required>
+                            <FormField label="4.32 Year of study" required>
                               <Select
                                 options={STUDENT_YEAR_OF_STUDY}
                                 value={member.yearOfStudy}
@@ -1802,7 +1834,7 @@ export default function StudentRegistrationPage() {
                             </FormField>
                           </div>
 
-                          <FormField label="E8. Role in the team" required>
+                          <FormField label="4.33 Role in the team" required>
                             <Select
                               options={TEAM_ROLES}
                               value={member.role}
@@ -1820,7 +1852,7 @@ export default function StudentRegistrationPage() {
                           </FormField>
 
                           <FormField
-                            label="E9. Personal and professional background"
+                            label="4.34 Personal and professional background"
                             required
                             description="Academic background, professional experience, and volunteer involvement (organization, timeline, role, key skills gained)."
                             maxWords={200}
@@ -1835,9 +1867,9 @@ export default function StudentRegistrationPage() {
                           </FormField>
 
                           <FormField
-                            label="E10. Core role and skills"
+                            label="4.35 Core role and skills"
                             required
-                            description="Based on the role selected in E8, describe specific skills and at least one concrete example."
+                            description="Based on the role selected in 4.33, describe specific skills and at least one concrete example."
                             maxWords={100}
                             currentWords={countWords(member.coreSkills)}
                           >
@@ -1849,8 +1881,8 @@ export default function StudentRegistrationPage() {
                             />
                           </FormField>
 
-                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                            <FormField label="E11. Current business-related programs" required>
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-3">
+                            <FormField label="4.36 Current business-related programs" required>
                               <Select
                                 options={["No", "Yes"]}
                                 value={member.hasCurrentPrograms}
@@ -1867,7 +1899,7 @@ export default function StudentRegistrationPage() {
                               )}
                             </FormField>
 
-                            <FormField label="E12. Past business-related programs & achievements" required>
+                            <FormField label="4.37 Past business-related programs & achievements" required>
                               <Select
                                 options={["No", "Yes"]}
                                 value={member.hasPastPrograms}
@@ -1887,12 +1919,12 @@ export default function StudentRegistrationPage() {
                           </div>
 
                           {/* Optional Member Disability & Accessibility (PDF p. 10) */}
-                          <div className="pt-3 border-t border-brand-lineLight space-y-3">
-                            <p className="text-xs font-bold text-brand-blue">
+                          <div className="pt-3 border-t border-brand-lineLight space-y-2">
+                            <p className="text-xs font-bold text-brand-blue mb-2">
                               Member {idx + 1} — Disability and Accessibility (Optional &amp; Confidential)
                             </p>
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                              <FormField label="Do you identify as a person with a disability?" optional>
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-3">
+                              <FormField label="4.38 Do you identify as a person with a disability?" optional>
                                 <Select
                                   options={["Yes", "No", "Prefer not to say"]}
                                   value={member.disabilityStatus}
@@ -1900,7 +1932,7 @@ export default function StudentRegistrationPage() {
                                   placeholder="Select..."
                                 />
                               </FormField>
-                              <FormField label="Arrangements needed to fully take part?" optional>
+                              <FormField label="4.39 Arrangements needed to fully take part?" optional>
                                 <Input
                                   placeholder="e.g. wheelchair access, large print, quiet space"
                                   value={member.accessibilityNeeds}
@@ -1909,7 +1941,7 @@ export default function StudentRegistrationPage() {
                               </FormField>
                             </div>
                             {member.disabilityStatus === "Yes" && (
-                              <FormField asFieldset label="Which best describes your disability? (Select all that apply)" optional>
+                              <FormField asFieldset label="If yes, which best describes your disability? (Select all that apply)" optional>
                                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-1 pl-3 border-l-2 border-brand-line">
                                   {DISABILITY_TYPES.map((item) => (
                                     <Checkbox
@@ -1938,35 +1970,43 @@ export default function StudentRegistrationPage() {
                 </>
               )}
 
-              {/* Section 6: Availability Commitment */}
+              {/* Section 5: Availability Commitment */}
               <SectionGroup
-                step="6"
+                id="section-5"
+                step="5"
                 title="Availability Commitment"
-                subtitle="Please confirm that you (and every team member, for teams) are available for the dates below, or explain any conflicts in F2."
+                subtitle="Please confirm that you (and every team member, for teams) are available for the dates below, or explain any conflicts in 5.2."
               >
-                <div className="bg-brand-skyLight/40 p-4 rounded-xl border border-brand-line mb-4 space-y-1.5">
-                  <Checkbox
-                    label="F1a. Orientation session: In-person at AUPP Technology Center"
-                    checked={availOrientation}
-                    onChange={(e) => setAvailOrientation(e.target.checked)}
-                    hasError={Boolean(getError("attendanceExplanation"))}
-                  />
-                  <Checkbox
-                    label="F1b. Hackathon event: In-person weekend prototyping & pitch event"
-                    checked={availHackathon}
-                    onChange={(e) => setAvailHackathon(e.target.checked)}
-                    hasError={Boolean(getError("attendanceExplanation"))}
-                  />
-                  <Checkbox
-                    label="F1c. Incubation phase: Full schedule and expected weekly time commitment"
-                    checked={availIncubation}
-                    onChange={(e) => setAvailIncubation(e.target.checked)}
-                    hasError={Boolean(getError("attendanceExplanation"))}
-                  />
-                </div>
+                <FormField
+                  asFieldset
+                  label="5.1 Program Schedule Availability"
+                  required
+                  description="Check each program milestone you are able to attend."
+                >
+                  <div className="bg-brand-skyLight/40 p-4 rounded-xl border border-brand-line space-y-1.5">
+                    <Checkbox
+                      label="Orientation session: TBC"
+                      checked={availOrientation}
+                      onChange={(e) => setAvailOrientation(e.target.checked)}
+                      hasError={Boolean(getError("attendanceExplanation"))}
+                    />
+                    <Checkbox
+                      label="Hackathon event: In-person weekend prototyping & pitch event"
+                      checked={availHackathon}
+                      onChange={(e) => setAvailHackathon(e.target.checked)}
+                      hasError={Boolean(getError("attendanceExplanation"))}
+                    />
+                    <Checkbox
+                      label="Incubation phase: Full schedule and expected weekly time commitment"
+                      checked={availIncubation}
+                      onChange={(e) => setAvailIncubation(e.target.checked)}
+                      hasError={Boolean(getError("attendanceExplanation"))}
+                    />
+                  </div>
+                </FormField>
 
                 <FormField
-                  label="F2. If you cannot attend any of these, please explain."
+                  label="5.2 If you cannot attend any of these, please explain."
                   htmlFor="student-attendanceNote"
                   required={!(availOrientation && availHackathon && availIncubation)}
                   optional={availOrientation && availHackathon && availIncubation}
@@ -1983,22 +2023,23 @@ export default function StudentRegistrationPage() {
                 </FormField>
               </SectionGroup>
 
-              {/* Section 7: Consent and Agreement */}
+              {/* Section 6: Consent and Agreement */}
               <SectionGroup
-                step="7"
+                id="section-6"
+                step="6"
                 title="Consent and Agreement"
                 subtitle="Review and confirm all statements below to submit your application."
               >
                 <div className="mb-6 bg-brand-surface p-4 rounded-xl border border-brand-line text-sm">
                   <ul className="space-y-2.5 text-xs sm:text-sm text-brand-body mb-4">
                     <li>
-                      <strong>G1.</strong> I confirm that all information in this application is true and accurate.
+                      <strong>6.1</strong> I confirm that all information in this application is true and accurate.
                     </li>
                     <li>
-                      <strong>G2.</strong> I understand that incomplete or false information may lead to disqualification.
+                      <strong>6.2</strong> I understand that incomplete or false information may lead to disqualification.
                     </li>
                     <li>
-                      <strong>G3.</strong> I consent to ATC and AUPP collecting and using my information for the purpose of selecting and supporting ACTSmart participants, and to being contacted by email, phone or Telegram.{" "}
+                      <strong>6.3</strong> I consent to ATC and AUPP collecting and using my information for the purpose of selecting and supporting ACTSmart participants, and to being contacted by email, phone or Telegram.{" "}
                       <details className="mt-1.5">
                         <summary className="text-xs font-semibold text-brand-blue underline underline-offset-2 cursor-pointer select-none">
                           View Privacy Statement
@@ -2012,14 +2053,14 @@ export default function StudentRegistrationPage() {
                       </details>
                     </li>
                     <li>
-                      <strong>G4.</strong> I agree to commit to the full program schedule and to follow the program rules.
+                      <strong>6.4</strong> I agree to commit to the full program schedule and to follow the program rules.
                     </li>
                     <li>
-                      <strong>G5.</strong> We consent to the program team and its partners (MPTC, CBRD Fund, Smart Startup Space, AUPP Technology Center) collecting and using our information for selection, support and reporting.
+                      <strong>6.5</strong> We consent to the program team and its partners (MPTC, CBRD Fund, Smart Startup Space, AUPP Technology Center) collecting and using our information for selection, support and reporting.
                     </li>
                     {registrationType === "Team" && (
                       <li>
-                        <strong>G6.</strong> For teams: I confirm that every team member has agreed to be included in this application.
+                        <strong>6.6</strong> For teams: I confirm that every team member has agreed to be included in this application.
                       </li>
                     )}
                   </ul>
@@ -2039,7 +2080,7 @@ export default function StudentRegistrationPage() {
                   </div>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-end">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4">
                   <FormField
                     label="Signature or typed full name"
                     htmlFor="student-signature"
@@ -2057,10 +2098,10 @@ export default function StudentRegistrationPage() {
                     />
                   </FormField>
 
-                  <div className="mb-5">
-                    <span className="text-sm font-bold text-brand-blue block mb-1.5">
-                      Date (Auto-filled)
-                    </span>
+                  <FormField
+                    label="Date (Auto-filled)"
+                    description="Automatically recorded upon submission."
+                  >
                     <div className="px-3.5 py-2.5 bg-gray-50 border border-brand-line rounded-lg text-sm text-brand-muted select-none">
                       {new Date().toLocaleDateString("en-US", {
                         year: "numeric",
@@ -2068,7 +2109,7 @@ export default function StudentRegistrationPage() {
                         day: "numeric",
                       })}
                     </div>
-                  </div>
+                  </FormField>
                 </div>
 
                 {/* Submit Action (Solid Brand Navy — No Gradients) */}

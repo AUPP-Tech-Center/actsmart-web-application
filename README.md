@@ -67,15 +67,17 @@ npm run build:cf
 # Preview locally in Cloudflare's workerd runtime
 npm run preview:cf
 
-# Deploy to Cloudflare Workers
+# Deploy to Cloudflare Workers (keep secrets in `wrangler secret put`, NOT in `.env.local`)
 npx wrangler login
 npx wrangler secret put GOOGLE_APPS_SCRIPT_URL
-# Optional Turnstile bot protection:
+npx wrangler secret put APPS_SCRIPT_SHARED_SECRET
 npx wrangler secret put TURNSTILE_SECRET_KEY
+# Recommended: restrict POST /api/submit to your exact production origin(s)
+npx wrangler secret put ALLOWED_ORIGINS
 npm run deploy:cf
 ```
 
-> If enabling Cloudflare Turnstile, also set `NEXT_PUBLIC_TURNSTILE_SITE_KEY` in your build environment (or Cloudflare Dashboard -> Build variables) before running `npm run deploy:cf`.
+> **Security Warning:** `@opennextjs/cloudflare` inlines `.env.local` into `.open-next/cloudflare/next-env.mjs` during `build:cf`. Use `.dev.vars` for local `preview:cf` secrets and `wrangler secret put` for production secrets. Always set `NEXT_PUBLIC_TURNSTILE_SITE_KEY` in your build environment before running `npm run deploy:cf`, and configure the matching `APPS_SCRIPT_SHARED_SECRET` in **Google Apps Script → Project Settings → Script Properties**.
 
 ---
 

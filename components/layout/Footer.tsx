@@ -30,12 +30,12 @@ export function Footer() {
             <span>
               Telegram:{" "}
               <a
-                href="https://t.me/Rabulun"
+                href="https://t.me/Raboulun"
                 target="_blank"
                 rel="noopener noreferrer"
                 className="text-brand-blue font-semibold hover:underline"
               >
-                @Rabulun
+                @Raboulun
               </a>
             </span>
           </p>

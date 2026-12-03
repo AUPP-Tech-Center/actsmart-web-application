@@ -1,6 +1,24 @@
 import { z } from "zod";
-import { HEAR_CHANNELS, DISABILITY_TYPES } from "@/config/cohorts";
-import { allowedStringArray, optionalHttpUrl, wordCount } from "./common";
+import {
+  CAMBODIA_PROVINCES,
+  CAMBODIAN_UNIVERSITIES,
+  STUDENT_YEAR_OF_STUDY,
+  EXPECTED_GRADUATION_YEARS,
+  STARTUP_INDUSTRIES,
+  STARTUP_STAGES,
+  TEAM_ROLES,
+  HEAR_CHANNELS,
+  DISABILITY_TYPES,
+} from "@/config/cohorts";
+import {
+  allowedString,
+  allowedStringArray,
+  optionalAllowedString,
+  optionalHttpUrl,
+  optionalSafeText,
+  safeText,
+  wordCount,
+} from "./common";
 
 const SHORT_MAX = 250;
 const MEDIUM_MAX = 500;
@@ -9,43 +27,45 @@ const W75_CHAR_MAX = 2000;
 const W100_CHAR_MAX = 2500;
 const W200_CHAR_MAX = 4500;
 
+const STUDENT_GENDERS = ["Female", "Male", "Prefer not to say", "Other"] as const;
+const DISABILITY_STATUSES = ["Yes", "No", "Prefer not to say"] as const;
+const YES_NO = ["Yes", "No"] as const;
+
 export const StudentTeamMemberSchema = z
   .object({
-    fullName: z.string().trim().min(2, "Full name is required").max(150),
-    gender: z.string().trim().min(1, "Gender is required").max(60),
+    fullName: safeText({ min: 2, max: 150, minMessage: "Full name is required" }),
+    gender: allowedString(STUDENT_GENDERS, "Gender is required"),
     email: z.string().trim().email("Valid email address is required").max(254),
-    phone: z.string().trim().min(6, "Phone / Telegram number is required").max(60),
-    university: z.string().trim().min(1, "University is required").max(SHORT_MAX),
-    universityOther: z.string().trim().max(SHORT_MAX).optional(),
-    major: z.string().trim().min(2, "Major is required").max(150),
-    yearOfStudy: z.string().trim().min(1, "Year of study is required").max(60),
-    yearOfStudyOther: z.string().trim().max(120).optional(),
-    role: z.string().trim().min(1, "Role in team is required").max(150),
-    roleOther: z.string().trim().max(150).optional(),
-    background: z
-      .string()
-      .trim()
-      .min(20, "Personal and professional background is required (min 20 characters)")
-      .max(W200_CHAR_MAX, `Must be ${W200_CHAR_MAX} characters or fewer`)
-      .refine((v) => wordCount(v) <= 200, "Must be 200 words or fewer"),
-    coreSkills: z
-      .string()
-      .trim()
-      .min(15, "Core role and skills are required (min 15 characters)")
-      .max(W100_CHAR_MAX, `Must be ${W100_CHAR_MAX} characters or fewer`)
-      .refine((v) => wordCount(v) <= 100, "Must be 100 words or fewer"),
+    phone: safeText({ min: 6, max: 60, minMessage: "Phone / Telegram number is required" }),
+    university: allowedString(CAMBODIAN_UNIVERSITIES, "University is required"),
+    universityOther: optionalSafeText(SHORT_MAX),
+    major: safeText({ min: 2, max: 150, minMessage: "Major is required" }),
+    yearOfStudy: allowedString(STUDENT_YEAR_OF_STUDY, "Year of study is required"),
+    yearOfStudyOther: optionalSafeText(120),
+    role: allowedString(TEAM_ROLES, "Role in team is required"),
+    roleOther: optionalSafeText(150),
+    background: safeText({
+      min: 20,
+      max: W200_CHAR_MAX,
+      minMessage: "Personal and professional background is required (min 20 characters)",
+    }).refine((v) => wordCount(v) <= 200, "Must be 200 words or fewer"),
+    coreSkills: safeText({
+      min: 15,
+      max: W100_CHAR_MAX,
+      minMessage: "Core role and skills are required (min 15 characters)",
+    }).refine((v) => wordCount(v) <= 100, "Must be 100 words or fewer"),
     hasCurrentPrograms: z.enum(["Yes", "No"], {
       error: "Please select Yes or No",
     }),
-    currentProgramsDetail: z.string().trim().max(MEDIUM_MAX).optional(),
+    currentProgramsDetail: optionalSafeText(MEDIUM_MAX),
     hasPastPrograms: z.enum(["Yes", "No"], {
       error: "Please select Yes or No",
     }),
-    pastProgramsDetail: z.string().trim().max(W200_CHAR_MAX).optional(),
-    disabilityStatus: z.string().trim().max(60).optional(),
+    pastProgramsDetail: optionalSafeText(W200_CHAR_MAX),
+    disabilityStatus: optionalAllowedString(DISABILITY_STATUSES),
     disabilityTypes: allowedStringArray(DISABILITY_TYPES).optional(),
-    disabilityTypeOther: z.string().trim().max(SHORT_MAX).optional(),
-    accessibilityNeeds: z.string().trim().max(MEDIUM_MAX).optional(),
+    disabilityTypeOther: optionalSafeText(SHORT_MAX),
+    accessibilityNeeds: optionalSafeText(MEDIUM_MAX),
   })
   .superRefine((m, ctx) => {
     if (m.university === "Other" && !m.universityOther) {
@@ -92,124 +112,120 @@ export const StudentFormSchema = z
       error: "Please select whether you are applying as an Individual or Team",
     }),
     hearAbout: allowedStringArray(HEAR_CHANNELS).optional(),
-    hearAboutOther: z.string().trim().max(SHORT_MAX).optional(),
+    hearAboutOther: optionalSafeText(SHORT_MAX),
     joinedBefore: z.enum(["Yes", "No"], {
       error: "Please indicate if you have joined ACTSmart before",
     }),
-    joinedBeforeDetail: z.string().trim().max(SHORT_MAX).optional(),
+    joinedBeforeDetail: optionalSafeText(SHORT_MAX),
 
     // Section 3 (Individual) / Section 5 Part 2 (Team Leader) Profile
-    fullName: z.string().trim().min(2, "Full name is required").max(150),
-    gender: z.string().trim().min(1, "Please select your gender").max(60),
+    fullName: safeText({ min: 2, max: 150, minMessage: "Full name is required" }),
+    gender: allowedString(STUDENT_GENDERS, "Please select your gender"),
     email: z.string().trim().email("Please provide a valid email address").max(254),
-    phone: z.string().trim().min(6, "Valid Telegram phone number is required").max(60),
-    province: z.string().trim().min(1, "Please select your province or city").max(120),
-    university: z.string().trim().min(1, "Please select your primary university").max(SHORT_MAX),
-    universityOther: z.string().trim().max(SHORT_MAX).optional(),
-    major: z.string().trim().min(2, "Major is required").max(150),
-    yearOfStudy: z.string().trim().min(1, "Please select your year of study").max(60),
-    yearOfStudyOther: z.string().trim().max(120).optional(),
-    expectedGraduation: z.string().trim().min(4, "Expected graduation year is required").max(20),
-    secondaryUniversity: z.string().trim().max(SHORT_MAX).optional(),
-    currentJob: z.string().trim().max(SHORT_MAX).optional(),
+    phone: safeText({ min: 6, max: 60, minMessage: "Valid Telegram phone number is required" }),
+    province: allowedString(CAMBODIA_PROVINCES, "Please select your province or city"),
+    university: allowedString(CAMBODIAN_UNIVERSITIES, "Please select your primary university"),
+    universityOther: optionalSafeText(SHORT_MAX),
+    major: safeText({ min: 2, max: 150, minMessage: "Major is required" }),
+    yearOfStudy: allowedString(STUDENT_YEAR_OF_STUDY, "Please select your year of study"),
+    yearOfStudyOther: optionalSafeText(120),
+    expectedGraduation: allowedString(
+      EXPECTED_GRADUATION_YEARS,
+      "Expected graduation year is required"
+    ),
+    secondaryUniversity: optionalSafeText(SHORT_MAX),
+    currentJob: optionalSafeText(SHORT_MAX),
     linkedinUrl: optionalHttpUrl,
-    background: z
-      .string()
-      .trim()
-      .min(30, "Please describe your background (min 30 characters, max 200 words)")
-      .max(W200_CHAR_MAX, `Must be ${W200_CHAR_MAX} characters or fewer`)
-      .refine((v) => wordCount(v) <= 200, "Must be 200 words or fewer"),
-    startupRole: z.string().trim().min(1, "Please select your core role").max(150),
-    startupRoleOther: z.string().trim().max(150).optional(),
-    coreSkills: z
-      .string()
-      .trim()
-      .min(20, "Please describe your specific skills and a concrete example (max 100 words)")
-      .max(W100_CHAR_MAX, `Must be ${W100_CHAR_MAX} characters or fewer`)
-      .refine((v) => wordCount(v) <= 100, "Must be 100 words or fewer"),
+    background: safeText({
+      min: 30,
+      max: W200_CHAR_MAX,
+      minMessage: "Please describe your background (min 30 characters, max 200 words)",
+    }).refine((v) => wordCount(v) <= 200, "Must be 200 words or fewer"),
+    startupRole: allowedString(TEAM_ROLES, "Please select your core role"),
+    startupRoleOther: optionalSafeText(150),
+    coreSkills: safeText({
+      min: 20,
+      max: W100_CHAR_MAX,
+      minMessage: "Please describe your specific skills and a concrete example (max 100 words)",
+    }).refine((v) => wordCount(v) <= 100, "Must be 100 words or fewer"),
     hasCurrentPrograms: z.enum(["Yes", "No"], {
       error: "Please select Yes or No",
     }),
-    currentProgramsDetail: z.string().trim().max(MEDIUM_MAX).optional(),
+    currentProgramsDetail: optionalSafeText(MEDIUM_MAX),
     hasPastPrograms: z.enum(["Yes", "No"], {
       error: "Please select Yes or No",
     }),
-    pastProgramsDetail: z.string().trim().max(W200_CHAR_MAX).optional(),
+    pastProgramsDetail: optionalSafeText(W200_CHAR_MAX),
 
     // Individual-only matching & industry (B18–B19) / Team industry (C8)
-    openToMatch: z.string().trim().max(20).optional(),
-    matchSkillsNeeded: z.string().trim().max(MEDIUM_MAX).optional(),
-    industryInterest: z.string().trim().min(1, "Please select the industry that best fits").max(150),
-    industryInterestOther: z.string().trim().max(150).optional(),
+    openToMatch: optionalAllowedString(YES_NO),
+    matchSkillsNeeded: optionalSafeText(MEDIUM_MAX),
+    industryInterest: allowedString(STARTUP_INDUSTRIES, "Please select the industry that best fits"),
+    industryInterestOther: optionalSafeText(150),
 
     // Disability & Accessibility (optional, confidential)
-    disabilityStatus: z.string().trim().max(60).optional(),
+    disabilityStatus: optionalAllowedString(DISABILITY_STATUSES),
     disabilityTypes: allowedStringArray(DISABILITY_TYPES).optional(),
-    disabilityTypeOther: z.string().trim().max(SHORT_MAX).optional(),
-    accessibilityNeeds: z.string().trim().max(MEDIUM_MAX).optional(),
+    disabilityTypeOther: optionalSafeText(SHORT_MAX),
+    accessibilityNeeds: optionalSafeText(MEDIUM_MAX),
 
     // Idea / Tech Startup Questions (B20–B27 for Individual; C1–C13 for Team)
-    ideaName: z.string().trim().min(2, "Startup or idea name is required").max(150),
-    ideaDescription: z
-      .string()
-      .trim()
-      .min(10, "Please describe your idea in 1–2 sentences (max 50 words)")
-      .max(W50_CHAR_MAX, `Must be ${W50_CHAR_MAX} characters or fewer`)
-      .refine((v) => wordCount(v) <= 50, "Must be 50 words or fewer"),
-    problemStatement: z
-      .string()
-      .trim()
-      .min(20, "Please describe the problem clearly (max 100 words)")
-      .max(W100_CHAR_MAX, `Must be ${W100_CHAR_MAX} characters or fewer`)
-      .refine((v) => wordCount(v) <= 100, "Must be 100 words or fewer"),
-    targetUsers: z
-      .string()
-      .trim()
-      .min(10, "Please describe who experiences this problem (max 100 words)")
-      .max(W100_CHAR_MAX, `Must be ${W100_CHAR_MAX} characters or fewer`)
-      .refine((v) => wordCount(v) <= 100, "Must be 100 words or fewer"),
-    solution: z
-      .string()
-      .trim()
-      .min(20, "Please describe your solution (max 100 words)")
-      .max(W100_CHAR_MAX, `Must be ${W100_CHAR_MAX} characters or fewer`)
-      .refine((v) => wordCount(v) <= 100, "Must be 100 words or fewer"),
-    differentiation: z
-      .string()
-      .trim()
-      .min(15, "Please explain how your idea differs from alternatives (max 100 words)")
-      .max(W100_CHAR_MAX, `Must be ${W100_CHAR_MAX} characters or fewer`)
-      .refine((v) => wordCount(v) <= 100, "Must be 100 words or fewer"),
-    stage: z.string().trim().min(1, "Please select the current stage of your idea").max(150),
-    programGoals: z.string().trim().max(W100_CHAR_MAX).optional(),
+    ideaName: safeText({ min: 2, max: 150, minMessage: "Startup or idea name is required" }),
+    ideaDescription: safeText({
+      min: 10,
+      max: W50_CHAR_MAX,
+      minMessage: "Please describe your idea in 1–2 sentences (max 50 words)",
+    }).refine((v) => wordCount(v) <= 50, "Must be 50 words or fewer"),
+    problemStatement: safeText({
+      min: 20,
+      max: W100_CHAR_MAX,
+      minMessage: "Please describe the problem clearly (max 100 words)",
+    }).refine((v) => wordCount(v) <= 100, "Must be 100 words or fewer"),
+    targetUsers: safeText({
+      min: 10,
+      max: W100_CHAR_MAX,
+      minMessage: "Please describe who experiences this problem (max 100 words)",
+    }).refine((v) => wordCount(v) <= 100, "Must be 100 words or fewer"),
+    solution: safeText({
+      min: 20,
+      max: W100_CHAR_MAX,
+      minMessage: "Please describe your solution (max 100 words)",
+    }).refine((v) => wordCount(v) <= 100, "Must be 100 words or fewer"),
+    differentiation: safeText({
+      min: 15,
+      max: W100_CHAR_MAX,
+      minMessage: "Please explain how your idea differs from alternatives (max 100 words)",
+    }).refine((v) => wordCount(v) <= 100, "Must be 100 words or fewer"),
+    stage: allowedString(STARTUP_STAGES, "Please select the current stage of your idea"),
+    programGoals: optionalSafeText(W100_CHAR_MAX),
 
     // Team-specific fields (C7, C10–C13, D1–D5, E1–E12)
-    revenueModel: z.string().trim().max(W100_CHAR_MAX).optional(),
-    teamProgress: z.string().trim().max(W100_CHAR_MAX).optional(),
-    whyJoinTeam: z.string().trim().max(W100_CHAR_MAX).optional(),
-    whySelectTeam: z.string().trim().max(W100_CHAR_MAX).optional(),
+    revenueModel: optionalSafeText(W100_CHAR_MAX),
+    teamProgress: optionalSafeText(W100_CHAR_MAX),
+    whyJoinTeam: optionalSafeText(W100_CHAR_MAX),
+    whySelectTeam: optionalSafeText(W100_CHAR_MAX),
     businessPlanUrl: optionalHttpUrl,
 
-    teamName: z.string().trim().max(150).optional(),
+    teamName: optionalSafeText(150),
     teamSize: z.coerce.number().int().min(2).max(4).optional(),
-    teamOrigin: z.string().trim().max(W75_CHAR_MAX).optional(),
-    teamSkillsGaps: z.string().trim().max(W100_CHAR_MAX).optional(),
-    teamCommitted: z.string().trim().max(20).optional(),
-    hoursPerWeek: z.string().trim().max(150).optional(),
+    teamOrigin: optionalSafeText(W75_CHAR_MAX),
+    teamSkillsGaps: optionalSafeText(W100_CHAR_MAX),
+    teamCommitted: optionalAllowedString(YES_NO),
+    hoursPerWeek: optionalSafeText(150),
     members: z.array(StudentTeamMemberSchema).max(3).optional(),
 
     // Section 6: Availability Commitment (F1–F2)
     availOrientation: z.boolean(),
     availHackathon: z.boolean(),
     availIncubation: z.boolean(),
-    attendanceExplanation: z.string().trim().max(MEDIUM_MAX).optional(),
+    attendanceExplanation: optionalSafeText(MEDIUM_MAX),
 
     // Section 7: Consent & Agreement (G1–G6 unified agreement)
     consentAgreed: z.boolean().refine((val) => val === true, {
       message: "You must agree to all consent and agreement statements to submit",
     }),
 
-    signatureName: z.string().trim().min(2, "Full typed signature is required").max(150),
+    signatureName: safeText({ min: 2, max: 150, minMessage: "Full typed signature is required" }),
 
     // Anti-spam honeypot
     website_hp: z.string().max(0, "Invalid submission").optional(),

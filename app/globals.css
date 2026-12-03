@@ -34,6 +34,36 @@ body {
   white-space: nowrap;
 }
 
+/* Align sibling form controls horizontally across multi-column grids using CSS subgrid */
+.form-field-subgrid {
+  display: grid;
+  grid-row: span 2;
+  /* Same-cascade fallback: ignored when subgrid is supported */
+  grid-template-rows: auto 1fr;
+  grid-template-rows: subgrid;
+  row-gap: 0.375rem;
+  align-content: start;
+  align-self: stretch;
+  min-inline-size: 0;
+}
+
+/* Align landing page track card sections horizontally across the 3-column desktop grid */
+.track-card-subgrid {
+  display: flex;
+  flex-direction: column;
+}
+
+@media (min-width: 1024px) {
+  .track-card-subgrid {
+    display: grid;
+    grid-row: span 4;
+    /* Same-cascade fallback: ignored when subgrid is supported */
+    grid-template-rows: auto 1fr auto auto;
+    grid-template-rows: subgrid;
+    row-gap: 0;
+  }
+}
+
 /* Accessible fallback for browsers without native accent-color support */
 @supports not (accent-color: var(--brand-blue)) {
   input[type="checkbox"],

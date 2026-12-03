@@ -76,7 +76,7 @@ export const LANDING_TRACKS: LandingTrackOption[] = [
     targetApplicant: "Founders with a digital product / MVP",
     ventureMaturity: "6+ months of work or working digital MVP",
     teamStructure: "Team of 2–4 (at least 1 full-time)",
-    formLabel: "Start MVP / MSME Form",
+    formLabel: "Start Digital Startups/MSMEs Form",
     href: "/form/cohort-3/digital-startup?track=digital-startup",
   },
   {
@@ -90,7 +90,7 @@ export const LANDING_TRACKS: LandingTrackOption[] = [
     targetApplicant: "Existing MSMEs adopting digital tools",
     ventureMaturity: "Active business already generating sales",
     teamStructure: "Team of 2–4 (at least 1 full-time)",
-    formLabel: "Start MVP / MSME Form",
+    formLabel: "Start Digital Startups/MSMEs Form",
     href: "/form/cohort-3/digital-startup?track=non-digital-msme",
   },
 ];
@@ -445,7 +445,7 @@ export const COHORT_3_CONFIG: CohortConfig = {
   title: "ACTSmart Incubation Program",
   tagline: "Empowering Next-Generation Innovators & Digital Startups in Cambodia",
   description:
-    "The ACTSmart Incubation Program is a specialized initiative, endorsed by the Ministry of Post and Telecommunications (MPTC) with support from the CBRD Fund, designed to empower early-stage SMEs and startups with the resources, mentorship, and funding opportunities needed to scale.",
+    "The ACTSmart Incubation Program is a specialized initiative, endorsed by the Ministry of Post and Telecommunications (MPTC) with support from the CBRD Fund designed to empower early-stage digital startups and MSMEs with the resources, mentorship, and funding opportunities needed to scale.",
   studentMaxTeamSize: 4,
   digitalMaxTeamSize: 4,
   tracks: {
@@ -476,7 +476,7 @@ export const COHORT_3_CONFIG: CohortConfig = {
         { label: "Application Opens", value: "Open Now" },
         { label: "Application Deadline", value: "10 January 2027" },
         { label: "Selection Announcement", value: "To be notified via Email & Telegram" },
-        { label: "Orientation Session", value: "To be announced (AUPP Technology Center)" },
+        { label: "Orientation Session", value: "TBC" },
         { label: "Hackathon Event", value: "To be announced (In-person)" },
         { label: "Incubation Phase", value: "Structured 12-week incubation program" },
       ],
@@ -503,7 +503,7 @@ export const COHORT_3_CONFIG: CohortConfig = {
       subtitle: "Track 2 (Digital Startup) & Track 3 (Non-Digital-MSME)",
       tagline:
         "Take your MVP to the market or integrate digital technology to grow your existing MSME.",
-      badge: "MVP / MSME Track",
+      badge: "Digital Startups/MSMEs Track",
       targetAudience:
         "Early-stage digital startups with an MVP and active MSMEs adopting digital tools (Teams of 2–4).",
       keyBenefits: [
@@ -525,7 +525,7 @@ export const COHORT_3_CONFIG: CohortConfig = {
         { label: "Application Opens", value: "Open Now (Cohort 3)" },
         { label: "Application Deadline", value: "10 January 2027" },
         { label: "Selection Announcement", value: "Shortlisted teams notified via Email & Telegram" },
-        { label: "Orientation Session", value: "To be announced (AUPP Technology Center)" },
+        { label: "Orientation Session", value: "TBC" },
         { label: "Mentoring & Workshops", value: "Weekly structured mentoring & workshops" },
         { label: "Demo Day / Pitching Event", value: "Flagship Investor Showcase" },
       ],

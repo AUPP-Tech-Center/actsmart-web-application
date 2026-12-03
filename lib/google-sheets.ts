@@ -25,7 +25,100 @@ export interface SheetSubmissionResult {
 }
 
 const MAX_SHEET_CELL_CHARS = 40_000; // Safely below Google Sheets 50,000-character cell limit
-const FORMULA_PREFIX_RE = /^[\s]*[=+\-@\t\r]/;
+const CONTROL_CHAR_GLOBAL_RE = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g;
+const FORMULA_PREFIX_RE = /^[\s\uFEFF\u200B-\u200D]*[=+\-@|]|^[\t\r\n]/;
+const APPS_SCRIPT_PATH_RE = /^\/macros\/s\/[A-Za-z0-9_-]{10,}\/exec$/;
+const ALLOWED_REDIRECT_HOSTS = new Set([
+  "script.google.com",
+  "script.googleusercontent.com",
+]);
+const RESERVED_KEYS = new Set([
+  "secret",
+  "sheet_name",
+  "registration_id",
+  "form_type",
+  "registration_type",
+  "cohort_id",
+  "submitted_at",
+  "base64Attachments",
+  "__proto__",
+  "constructor",
+  "prototype",
+  "Registration ID",
+  "Cohort",
+  "Track",
+  "Submission Date",
+]);
+
+export function isValidAppsScriptUrl(raw: string | undefined): boolean {
+  const trimmed = raw?.trim();
+  if (!trimmed || trimmed.length > 2048) return false;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== "https:") return false;
+    if (parsed.hostname !== "script.google.com") return false;
+    if (parsed.username || parsed.password || parsed.hash) return false;
+    return APPS_SCRIPT_PATH_RE.test(parsed.pathname);
+  } catch {
+    return false;
+  }
+}
+
+async function postToAppsScript(
+  initialUrl: string,
+  bodyJson: string
+): Promise<Response> {
+  const signal = AbortSignal.timeout(20_000);
+  let currentUrl = initialUrl;
+  let method: "POST" | "GET" = "POST";
+  let body: string | undefined = bodyJson;
+
+  for (let hop = 0; hop <= 3; hop++) {
+    const res = await fetch(currentUrl, {
+      method,
+      headers:
+        method === "POST" ? { "Content-Type": "application/json" } : undefined,
+      redirect: "manual",
+      signal,
+      body,
+    });
+
+    if (res.status < 300 || res.status >= 400) {
+      return res;
+    }
+
+    const location = res.headers.get("location");
+    try {
+      await res.body?.cancel();
+    } catch {
+      // ignore body cancel failure
+    }
+    if (!location) {
+      throw new Error("Apps Script redirect missing Location header");
+    }
+
+    const nextUrl = new URL(location, currentUrl);
+    if (nextUrl.protocol !== "https:") {
+      throw new Error("Apps Script redirect used non-HTTPS scheme");
+    }
+
+    if (res.status === 307 || res.status === 308) {
+      if (!isValidAppsScriptUrl(nextUrl.toString())) {
+        throw new Error("Apps Script 307/308 redirect targeted disallowed URL");
+      }
+    } else {
+      if (!ALLOWED_REDIRECT_HOSTS.has(nextUrl.hostname)) {
+        throw new Error("Apps Script redirect targeted disallowed host");
+      }
+      method = "GET";
+      body = undefined;
+    }
+
+    currentUrl = nextUrl.toString();
+  }
+
+  throw new Error("Too many redirects from Apps Script");
+}
 
 function resolveSheetName(
   formType: "student" | "digital-startup",
@@ -44,10 +137,11 @@ function resolveSheetName(
  * viewed in Google Sheets or exported to Microsoft Excel.
  */
 export function sanitizeSpreadsheetCell(value: string): string {
+  const cleaned = value.replace(CONTROL_CHAR_GLOBAL_RE, "");
   const truncated =
-    value.length > MAX_SHEET_CELL_CHARS
-      ? `${value.slice(0, MAX_SHEET_CELL_CHARS)}... [truncated]`
-      : value;
+    cleaned.length > MAX_SHEET_CELL_CHARS
+      ? `${cleaned.slice(0, MAX_SHEET_CELL_CHARS)}... [truncated]`
+      : cleaned;
 
   if (FORMULA_PREFIX_RE.test(truncated)) {
     return `'${truncated}`;
@@ -108,15 +202,27 @@ export async function appendToGoogleSheet(
   };
 
   for (const [key, value] of Object.entries(data)) {
+    if (RESERVED_KEYS.has(key)) continue;
     flattenedData[key] = serializeCellValue(value);
   }
 
   // 1. Primary path: Authenticated Google Apps Script Web App
   const appsScriptUrl = process.env.GOOGLE_APPS_SCRIPT_URL?.trim();
-  if (appsScriptUrl && appsScriptUrl.startsWith("https://")) {
+  const isProd = process.env.NODE_ENV === "production";
+  const allowUnverified = process.env.ALLOW_UNVERIFIED_SUBMISSIONS === "true";
+
+  if (appsScriptUrl) {
+    if (!isValidAppsScriptUrl(appsScriptUrl)) {
+      console.error("GOOGLE_APPS_SCRIPT_URL failed strict HTTPS Apps Script validation.");
+      return {
+        success: false,
+        method: "Google Apps Script Web App",
+        sheetName,
+        message: "Server integration URL is misconfigured.",
+      };
+    }
+
     const sharedSecret = process.env.APPS_SCRIPT_SHARED_SECRET?.trim();
-    const isProd = process.env.NODE_ENV === "production";
-    const allowUnverified = process.env.ALLOW_UNVERIFIED_SUBMISSIONS === "true";
 
     if (!sharedSecret && isProd && !allowUnverified) {
       console.error("APPS_SCRIPT_SHARED_SECRET is not configured in production.");
@@ -130,14 +236,14 @@ export async function appendToGoogleSheet(
 
     try {
       const requestBody: Record<string, unknown> = {
-        ...(sharedSecret ? { secret: sharedSecret } : {}),
+        ...flattenedData,
         registration_id: registrationId,
         form_type: formType,
         registration_type: data.registrationType ? String(data.registrationType) : "",
         cohort_id: cohortId,
         sheet_name: sheetName,
         submitted_at: submittedAt,
-        ...flattenedData,
+        ...(sharedSecret ? { secret: sharedSecret } : {}),
       };
 
       if (base64Attachments.length > 0) {
@@ -150,15 +256,10 @@ export async function appendToGoogleSheet(
         }));
       }
 
-      const response = await fetch(appsScriptUrl, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        redirect: "follow",
-        signal: AbortSignal.timeout(20_000),
-        body: JSON.stringify(requestBody),
-      });
+      const response = await postToAppsScript(
+        appsScriptUrl,
+        JSON.stringify(requestBody)
+      );
 
       const responseText = await response.text();
       const trimmed = responseText.trim();
@@ -191,54 +292,59 @@ export async function appendToGoogleSheet(
         };
       }
 
-      if (trimmed) {
-        try {
-          const parsed = JSON.parse(trimmed) as {
-            result?: string;
-            status?: string;
-            success?: boolean;
-            error?: string;
-            drive_links?: Record<string, string>;
-          };
-          if (
-            parsed.result === "error" ||
-            parsed.status === "error" ||
-            parsed.success === false
-          ) {
-            console.error("Apps Script reported an application error.");
-            return {
-              success: false,
-              method: "Google Apps Script Web App",
-              sheetName,
-              message: "Google Apps Script rejected the submission.",
-            };
-          }
-
-          return {
-            success: true,
-            method: "Google Apps Script Web App",
-            sheetName,
-            driveLinks: parsed.drive_links,
-            message: `Saved to sheet "${sheetName}" via Apps Script`,
-          };
-        } catch {
-          if (/error|exception|failed|unauthorized/i.test(trimmed)) {
-            return {
-              success: false,
-              method: "Google Apps Script Web App",
-              sheetName,
-              message: "Apps Script reported an unexpected error.",
-            };
-          }
-        }
+      if (!trimmed) {
+        console.error("Apps Script returned an empty response body.");
+        return {
+          success: false,
+          method: "Google Apps Script Web App",
+          sheetName,
+          message: "Google Apps Script returned an empty response.",
+        };
       }
 
-      return {
-        success: true,
-        method: "Google Apps Script Web App",
-        sheetName,
-        message: `Saved to sheet "${sheetName}" via Apps Script`,
-      };
+      try {
+        const parsed = JSON.parse(trimmed) as {
+          result?: string;
+          status?: string;
+          success?: boolean;
+          error?: string;
+          drive_links?: Record<string, string>;
+        };
+        const isExplicitSuccess =
+          parsed.result === "success" ||
+          parsed.status === "success" ||
+          parsed.success === true;
+        if (
+          !isExplicitSuccess ||
+          parsed.result === "error" ||
+          parsed.status === "error" ||
+          parsed.success === false
+        ) {
+          console.error("Apps Script did not confirm submission success.");
+          return {
+            success: false,
+            method: "Google Apps Script Web App",
+            sheetName,
+            message: "Google Apps Script rejected the submission.",
+          };
+        }
+
+        return {
+          success: true,
+          method: "Google Apps Script Web App",
+          sheetName,
+          driveLinks: parsed.drive_links,
+          message: `Saved to sheet "${sheetName}" via Apps Script`,
+        };
+      } catch {
+        console.error("Apps Script returned non-JSON response.");
+        return {
+          success: false,
+          method: "Google Apps Script Web App",
+          sheetName,
+          message: "Apps Script returned an unexpected non-JSON response.",
+        };
+      }
     } catch (err: unknown) {
       const errName = err instanceof Error ? err.name : "Error";
       console.error(`Apps Script request failed (${errName}).`);
@@ -251,13 +357,23 @@ export async function appendToGoogleSheet(
     }
   }
 
-  // 2. Local development fallback (Node.js only — skipped gracefully on Cloudflare Workers)
+  // 2. Local development fallback (never enabled in production unless explicitly overridden)
+  if (isProd && !allowUnverified) {
+    console.error("GOOGLE_APPS_SCRIPT_URL is not configured in production.");
+    return {
+      success: false,
+      method: "Unconfigured Storage",
+      sheetName,
+      message: "GOOGLE_APPS_SCRIPT_URL is not configured in production.",
+    };
+  }
+
   try {
     const fs = await import("node:fs");
     const path = await import("node:path");
     const dataDir = path.join(process.cwd(), "data");
     if (!fs.existsSync(dataDir)) {
-      fs.mkdirSync(dataDir, { recursive: true });
+      fs.mkdirSync(dataDir, { recursive: true, mode: 0o700 });
     }
 
     const logFile = path.join(dataDir, "submissions.jsonl");
@@ -271,7 +387,7 @@ export async function appendToGoogleSheet(
         record: flattenedData,
       }) + "\n";
 
-    fs.appendFileSync(logFile, entry, "utf8");
+    fs.appendFileSync(logFile, entry, { encoding: "utf8", mode: 0o600 });
 
     return {
       success: true,

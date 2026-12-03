@@ -26,7 +26,7 @@ export function StartupStageReference({
     <div className="mt-3 rounded-xl border border-brand-line bg-brand-surface overflow-hidden">
       <div className="px-4 py-2.5 bg-brand-skyLight/60 border-b border-brand-line flex flex-wrap items-center justify-between gap-2">
         <span className="text-xs font-bold text-brand-blue tracking-wide">
-          Figure 5. Startup Development Stages (Reference Guide)
+          Startup Development Stages (Reference Guide)
         </span>
         <span className="text-[11px] text-brand-muted">
           Click a stage column or select below

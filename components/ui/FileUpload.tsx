@@ -51,6 +51,28 @@ export function FileUpload({
       onFileChange(null);
       return;
     }
+    if (selected.size === 0) {
+      setSizeError("The selected file is empty (0 bytes). Please choose a valid file.");
+      if (inputRef.current) inputRef.current.value = "";
+      return;
+    }
+    const allowedExts = accept
+      .split(",")
+      .map((s) => s.trim().toLowerCase())
+      .filter((s) => s.startsWith("."));
+    if (allowedExts.length > 0) {
+      const dotIdx = selected.name.lastIndexOf(".");
+      const ext = dotIdx !== -1 ? selected.name.slice(dotIdx).toLowerCase() : "";
+      if (!ext || !allowedExts.includes(ext)) {
+        setSizeError(
+          `Unsupported file type. Allowed: ${allowedExts
+            .map((e) => e.slice(1).toUpperCase())
+            .join(", ")} (or paste a shareable link instead).`
+        );
+        if (inputRef.current) inputRef.current.value = "";
+        return;
+      }
+    }
     if (selected.size > maxSizeMB * 1024 * 1024) {
       setSizeError(`File exceeds ${maxSizeMB} MB limit. Please upload a smaller file or provide a link.`);
       if (inputRef.current) inputRef.current.value = "";

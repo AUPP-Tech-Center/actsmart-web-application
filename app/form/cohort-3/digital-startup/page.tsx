@@ -1,7 +1,6 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
-import Image from "next/image";
 import Link from "next/link";
 import { Header } from "@/components/layout/Header";
 import { Footer } from "@/components/layout/Footer";
@@ -13,10 +12,10 @@ import { Textarea, countWords } from "@/components/ui/Textarea";
 import { RadioGroup } from "@/components/ui/RadioGroup";
 import { Checkbox } from "@/components/ui/Checkbox";
 import { FileUpload } from "@/components/ui/FileUpload";
-import { Badge } from "@/components/ui/Badge";
 import { TurnstileWidget } from "@/components/ui/TurnstileWidget";
 import { SuccessScreen } from "@/components/form/SuccessScreen";
 import { StartupStageReference } from "@/components/form/StartupStageReference";
+import { FormProgressBar, ProgressStep } from "@/components/form/FormProgressBar";
 import {
   COHORT_3_CONFIG,
   DIGITAL_STARTUP_INDUSTRIES,
@@ -93,6 +92,18 @@ function createEmptyReference(): ReferenceState {
     phone: "",
   };
 }
+
+const DIGITAL_PROGRESS_STEPS: ProgressStep[] = [
+  { id: "section-1", number: 1, shortLabel: "Track", title: "Track Confirmation & Discovery" },
+  { id: "section-2", number: 2, shortLabel: "Basics", title: "Business Basics and Screening" },
+  { id: "section-3", number: 3, shortLabel: "Team", title: "Team & Contact Information" },
+  { id: "section-4", number: 4, shortLabel: "Solution", title: "Your Solution" },
+  { id: "section-5", number: 5, shortLabel: "Traction", title: "Business Traction and Validation" },
+  { id: "section-6", number: 6, shortLabel: "Funding", title: "Investment, Funding and Growth" },
+  { id: "section-7", number: 7, shortLabel: "Why Us", title: "Why ACTSmart" },
+  { id: "section-8", number: 8, shortLabel: "Docs", title: "Important Documents, References & Attachments" },
+  { id: "section-9", number: 9, shortLabel: "Consent", title: "Availability Commitment, Consent and Agreement" },
+];
 
 export default function DigitalStartupRegistrationPage() {
   const track = COHORT_3_CONFIG.tracks["digital-startup"];
@@ -410,11 +421,32 @@ export default function DigitalStartupRegistrationPage() {
       website_hp: honeypot,
     };
 
+    const allSelectedFiles = [
+      registrationProofFile,
+      pitchDeckFile,
+      bmcFile,
+      ...teamMembers.map((m) => m.cvFile),
+    ].filter((f): f is File => Boolean(f));
+    const totalUploadBytes = allSelectedFiles.reduce((sum, f) => sum + f.size, 0);
+    if (totalUploadBytes > 4 * 1024 * 1024) {
+      setIsSubmitting(false);
+      setTurnstileToken("");
+      setTurnstileResetKey((k) => k + 1);
+      setSubmitError(
+        "Total uploaded files exceed the 4 MB limit. Please compress your files or switch one or more attachments to a shareable Google Drive link."
+      );
+      requestAnimationFrame(() => {
+        errorBannerRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+        errorBannerRef.current?.focus();
+      });
+      return;
+    }
+
     try {
       const formData = new FormData();
       formData.append("payload", JSON.stringify(payload));
 
-      if (registrationProofFile) {
+      if (registrationProofFile && registrationStatus !== "Not registered yet") {
         formData.append("registrationProof", registrationProofFile);
       }
       teamMembers.forEach((m, idx) => {
@@ -434,11 +466,27 @@ export default function DigitalStartupRegistrationPage() {
         body: formData,
       });
 
-      const result = await res.json();
+      let result: {
+        success?: boolean;
+        error?: string;
+        fieldErrors?: Record<string, string[]>;
+        registrationId?: string;
+        submittedAt?: string;
+      } | null = null;
+      try {
+        result = await res.json();
+      } catch {
+        result = null;
+      }
 
-      if (!res.ok || !result.success) {
-        setSubmitError(result.error || "Please review the highlighted fields below.");
-        if (result.fieldErrors) {
+      if (!res.ok || !result?.success || !result.registrationId) {
+        setSubmitError(
+          result?.error ||
+            (res.status >= 500
+              ? "Server error while submitting your application. Please try again shortly."
+              : "Please review the highlighted fields below.")
+        );
+        if (result?.fieldErrors) {
           setFieldErrors(result.fieldErrors);
         }
         setTurnstileToken("");
@@ -457,6 +505,8 @@ export default function DigitalStartupRegistrationPage() {
       window.scrollTo({ top: 0, behavior: "smooth" });
     } catch (err) {
       console.error("Submission failed:", err);
+      setTurnstileToken("");
+      setTurnstileResetKey((k) => k + 1);
       setSubmitError("Network connection error. Please try again.");
       requestAnimationFrame(() => {
         errorBannerRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
@@ -469,7 +519,10 @@ export default function DigitalStartupRegistrationPage() {
 
   return (
     <div className="min-h-screen bg-brand-bg flex flex-col font-sans">
-      <Header currentTrack="digital-startup" />
+      <Header
+        currentTrack="digital-startup"
+        bottomBar={!successData ? <FormProgressBar steps={DIGITAL_PROGRESS_STEPS} accent="green" /> : undefined}
+      />
 
       <main className="flex-1 max-w-4xl w-full mx-auto px-4 py-8 sm:py-12">
         {successData ? (
@@ -479,40 +532,60 @@ export default function DigitalStartupRegistrationPage() {
               applicantName={businessName || "Startup Applicant"}
               trackName={selectedTrack}
               submittedAt={successData.submittedAt}
-              onReset={() => setSuccessData(null)}
+              onReset={() => {
+                setSuccessData(null);
+                setTurnstileToken("");
+                setTurnstileResetKey((k) => k + 1);
+              }}
             />
           </Card>
         ) : (
           <Card>
             {/* Section 1: About the Program and Eligibility */}
             <CardHeader>
-              <div className="flex justify-center mb-5">
-                <div className="h-14 w-40 relative">
-                  <Image
-                    src="/assets/logo/atc-logo.png"
-                    alt="AUPP Technology Center"
-                    fill
-                    className="object-contain"
-                    priority
-                  />
-                </div>
-              </div>
-
-              <div className="flex flex-wrap justify-center gap-2 mb-3">
-                <Badge variant="cohort">ACTSmart #Cohort3</Badge>
-                <Badge variant="green">{selectedTrack}</Badge>
-              </div>
-
-              <h1 className="text-2xl sm:text-3xl font-bold text-brand-blue text-center mb-3">
+              <h1 className="text-2xl sm:text-3xl font-bold text-brand-blue text-center mb-6">
                 {track.name}
               </h1>
 
-              <div className="bg-brand-skyLight text-brand-body text-xs sm:text-sm px-4 py-2.5 rounded-xl border border-brand-line text-center max-w-xl mx-auto mb-6">
-                <strong>Section 1:</strong> About the Program &amp; Eligibility &bull;{" "}
-                <strong>Endorsed by:</strong> MPTC &bull; <strong>Supported by:</strong> CBRD Fund
-              </div>
-
               <div className="text-left space-y-4 mb-2">
+                {/* Application Sections Overview (Table of Contents) */}
+                <nav
+                  aria-label="Application sections overview"
+                  className="bg-brand-surface border border-brand-line rounded-xl p-4 text-xs text-brand-body"
+                >
+                  <h3 className="font-bold text-brand-blue uppercase tracking-wider mb-2">
+                    Application Sections Overview
+                  </h3>
+                  <p className="text-brand-muted mb-2.5">
+                    This application has 9 sections. Click any section below to jump directly to it:
+                  </p>
+                  <ol className="grid grid-cols-1 sm:grid-cols-2 gap-x-5 gap-y-1.5 text-brand-muted">
+                    {[
+                      { num: 1, title: "Track Confirmation & Discovery" },
+                      { num: 2, title: "Business Basics and Screening" },
+                      { num: 3, title: "Team & Contact Information" },
+                      { num: 4, title: "Your Solution" },
+                      { num: 5, title: "Business Traction and Validation" },
+                      { num: 6, title: "Investment, Funding and Growth" },
+                      { num: 7, title: "Why ACTSmart" },
+                      { num: 8, title: "Important Documents, References & Attachments" },
+                      { num: 9, title: "Availability Commitment, Consent and Agreement" },
+                    ].map((sec) => (
+                      <li key={sec.num}>
+                        <a
+                          href={`#section-${sec.num}`}
+                          className="inline-flex items-baseline gap-1.5 hover:text-brand-blue hover:underline transition-colors"
+                        >
+                          <span className="font-bold text-brand-blue shrink-0">
+                            Section {sec.num}:
+                          </span>
+                          <span>{sec.title}</span>
+                        </a>
+                      </li>
+                    ))}
+                  </ol>
+                </nav>
+
                 {/* Preparation Checklist (PDF p. 12) */}
                 <div className="bg-gray-50 border border-brand-line rounded-xl p-4 text-xs text-brand-body">
                   <h3 className="font-bold text-brand-blue uppercase tracking-wider mb-1.5">
@@ -540,10 +613,10 @@ export default function DigitalStartupRegistrationPage() {
                 {/* About ACTSmart */}
                 <div className="border-l-4 border-brand-green pl-3.5">
                   <h3 className="text-xs font-bold uppercase tracking-wider text-brand-blue mb-1">
-                    About the ACTSmart Incubation Program (Year 2 Cohort 3)
+                    About the ACTSmart Incubation Program
                   </h3>
                   <p className="text-sm text-brand-muted leading-relaxed">
-                    We are excited to invite passionate and driven entrepreneurs to apply for the ACTSmart Incubation Program Year 2 Cohort 3, designed to support early-stage digital startups and MSMEs in accelerating their business growth. Endorsed by MPTC with support from the CBRD Fund, participants receive structured mentorship, hands-on support, and access to key funding opportunities.
+                    The ACTSmart Incubation Program is a specialized initiative, endorsed by the Ministry of Post and Telecommunications (MPTC) with support from the CBRD Fund designed to empower early-stage digital startups and MSMEs with the resources, mentorship, and funding opportunities needed to scale. Through expert guidance, hands-on support, and a strong entrepreneurial network, participants will refine their business models, enhance their market strategies, and access key funding opportunities.
                   </p>
                 </div>
 
@@ -608,7 +681,7 @@ export default function DigitalStartupRegistrationPage() {
                             Telegram:{" "}
                             <a
                               href={
-                                c.telegram.startsWith("http")
+                                c.telegram.startsWith("https://")
                                   ? c.telegram
                                   : `https://t.me/${c.telegram.replace("@", "")}`
                               }
@@ -670,11 +743,12 @@ export default function DigitalStartupRegistrationPage() {
 
               {/* Section 1 Opening: Track Confirmation & How did you hear about ACTSmart? */}
               <SectionGroup
+                id="section-1"
                 step="1"
                 title="Track Confirmation & Discovery"
                 subtitle="Confirm your track and tell us how you heard about ACTSmart"
               >
-                <FormField asFieldset label="Which track are you applying for?" required>
+                <FormField asFieldset label="1.1 Which track are you applying for?" required>
                   <RadioGroup
                     name="selectedTrack"
                     layout="cards"
@@ -688,7 +762,7 @@ export default function DigitalStartupRegistrationPage() {
 
                 <FormField
                   asFieldset
-                  label="Before we kick things off, how did you hear about ACTSmart?"
+                  label="1.2 Before we kick things off, how did you hear about ACTSmart?"
                   optional
                   description="Select all that apply."
                 >
@@ -715,13 +789,14 @@ export default function DigitalStartupRegistrationPage() {
 
               {/* Section 2: Business Basics and Screening (PDF pp. 15–17) */}
               <SectionGroup
+                id="section-2"
                 step="2"
                 title="Business Basics and Screening"
                 subtitle="Business identity, development stage, legal registration, leadership, and target market"
               >
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4">
                   <FormField
-                    label="A1. Digital startup or MSME name"
+                    label="2.1 Digital startup or MSME name"
                     htmlFor="dig-businessName"
                     required
                     error={getError("businessName")}
@@ -736,7 +811,7 @@ export default function DigitalStartupRegistrationPage() {
                   </FormField>
 
                   <FormField
-                    label="A2. Which industry best describes your business?"
+                    label="2.2 Which industry best describes your business?"
                     htmlFor="dig-industry"
                     required
                     error={getError("industry") || getError("industryOther")}
@@ -761,12 +836,12 @@ export default function DigitalStartupRegistrationPage() {
                   </FormField>
                 </div>
 
-                {/* Startup Development Stages + Figure 5 */}
+                {/* Startup Development Stages Reference */}
                 <FormField
                   asFieldset
-                  label="Based on the Startup Development Stages, which stage best describes your business?"
+                  label="2.3 Based on the Startup Development Stages, which stage best describes your business?"
                   required
-                  description="Please refer to Figure 5 below, then select the stage that best fits your business."
+                  description="Please refer to the Startup Development Stages guide below, then select the stage that best fits your business."
                   error={getError("startupStage")}
                 >
                   <RadioGroup
@@ -794,9 +869,9 @@ export default function DigitalStartupRegistrationPage() {
                   />
                 </FormField>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4">
                   <FormField
-                    label="A4. When did you start working on this business?"
+                    label="2.4 When did you start working on this business?"
                     htmlFor="dig-duration"
                     required
                     error={getError("businessDuration")}
@@ -812,7 +887,7 @@ export default function DigitalStartupRegistrationPage() {
                   </FormField>
 
                   <FormField
-                    label="A5. Is your business legally registered?"
+                    label="2.5 Is your business legally registered?"
                     htmlFor="dig-regStatus"
                     required
                     error={getError("registrationStatus") || getError("registrationDetail")}
@@ -822,7 +897,17 @@ export default function DigitalStartupRegistrationPage() {
                       options={LEGAL_REGISTRATION_OPTIONS}
                       value={registrationStatus}
                       hasError={Boolean(getError("registrationStatus"))}
-                      onChange={(e) => setRegistrationStatus(e.target.value)}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setRegistrationStatus(val);
+                        if (val === "Not registered yet") {
+                          setRegistrationDetail("");
+                          setRegistrationProofFile(null);
+                          setRegistrationProofLink("");
+                        } else if (!val.startsWith("Registered")) {
+                          setRegistrationDetail("");
+                        }
+                      }}
                       placeholder="Select status..."
                     />
                     {registrationStatus.startsWith("Registered") && (
@@ -860,7 +945,7 @@ export default function DigitalStartupRegistrationPage() {
 
                 <FormField
                   asFieldset
-                  label="Who is the founder(s) of this business?"
+                  label="2.6 Who is the founder(s) of this business?"
                   required
                   error={getError("founderStructure")}
                 >
@@ -878,7 +963,7 @@ export default function DigitalStartupRegistrationPage() {
                 <div className="bg-brand-skyLight/30 p-4 rounded-xl border border-brand-line mb-5">
                   <div className="mb-3">
                     <span className="text-sm font-bold text-brand-blue block">
-                      Who is the primary person responsible for leading the business?{" "}
+                      2.7 Who is the primary person responsible for leading the business?{" "}
                       <span className="text-brand-error" aria-hidden="true">*</span>
                     </span>
                     <p className="text-xs text-brand-muted mt-0.5">
@@ -886,7 +971,7 @@ export default function DigitalStartupRegistrationPage() {
                     </p>
                   </div>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-3">
                     <FormField
                       label="Full Name"
                       htmlFor="dig-leadName"
@@ -920,7 +1005,7 @@ export default function DigitalStartupRegistrationPage() {
                     </FormField>
                   </div>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-x-3">
                     <FormField
                       label="Email"
                       htmlFor="dig-leadEmail"
@@ -979,9 +1064,9 @@ export default function DigitalStartupRegistrationPage() {
                   </div>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4">
                   <FormField
-                    label="Where is your business currently operating or planning to operate?"
+                    label="2.8 Where is your business currently operating or planning to operate?"
                     htmlFor="dig-opLocation"
                     required
                     error={getError("operatingLocation") || getError("operatingLocationOther")}
@@ -1006,7 +1091,7 @@ export default function DigitalStartupRegistrationPage() {
                   </FormField>
 
                   <FormField
-                    label="Which market are you primarily targeting?"
+                    label="2.9 Which market are you primarily targeting?"
                     htmlFor="dig-targetMarket"
                     required
                     error={getError("targetMarket") || getError("targetMarketOther")}
@@ -1034,12 +1119,13 @@ export default function DigitalStartupRegistrationPage() {
 
               {/* Section 3: Team & Contact Information (PDF pp. 17–23) */}
               <SectionGroup
+                id="section-3"
                 step="3"
                 title="Team & Contact Information"
                 subtitle="Registered team members (2 to 4 members), working availability, ownership, and CVs"
               >
                 <FormField
-                  label="E1. Current team size, including founders"
+                  label="3.1 Current team size, including founders"
                   htmlFor="dig-teamSize"
                   required
                   description="Each team must consist of a minimum of 2 and a maximum of 4 registered members."
@@ -1058,6 +1144,10 @@ export default function DigitalStartupRegistrationPage() {
                 </FormField>
 
                 <div className="bg-brand-skyLight/40 border border-brand-line rounded-xl p-4 mb-6">
+                  <span className="text-sm font-bold text-brand-blue block mb-1">
+                    3.2 Team Participation Commitment &amp; Member Details{" "}
+                    <span className="text-brand-error" aria-hidden="true">*</span>
+                  </span>
                   <p className="text-xs text-brand-body leading-relaxed mb-2 font-medium">
                     By applying to this program, my team members and I commit to fully participating in the program according to the proposed timeline. I understand that each team must consist of a minimum of two and a maximum of four registered members.
                   </p>
@@ -1085,7 +1175,7 @@ export default function DigitalStartupRegistrationPage() {
                   {teamMembers.map((member, idx) => (
                     <div
                       key={idx}
-                      className="p-5 rounded-xl bg-gray-50/80 border border-brand-line space-y-3"
+                      className="p-5 rounded-xl bg-gray-50/80 border border-brand-line space-y-2"
                     >
                       <div className="flex items-center justify-between border-b border-brand-lineLight pb-2.5 mb-2">
                         <span className="inline-flex items-center px-3 py-1 rounded-full bg-brand-blue text-white text-xs font-bold">
@@ -1096,15 +1186,15 @@ export default function DigitalStartupRegistrationPage() {
                         </span>
                       </div>
 
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                        <FormField label={`Team Member ${idx + 1}: Full Name`} required className="mb-2">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-3">
+                        <FormField label={`Team Member ${idx + 1}: Full Name`} required className="mb-3">
                           <Input
                             placeholder="Full Name"
                             value={member.fullName}
                             onChange={(e) => updateTeamMember(idx, "fullName", e.target.value)}
                           />
                         </FormField>
-                        <FormField label={`Team Member ${idx + 1}: Gender`} required className="mb-2">
+                        <FormField label={`Team Member ${idx + 1}: Gender`} required className="mb-3">
                           <Select
                             options={MEMBER_GENDER_OPTIONS}
                             value={member.gender}
@@ -1114,15 +1204,15 @@ export default function DigitalStartupRegistrationPage() {
                         </FormField>
                       </div>
 
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                        <FormField label={`Team Member ${idx + 1}: Designation`} required className="mb-2">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-3">
+                        <FormField label={`Team Member ${idx + 1}: Designation`} required className="mb-3">
                           <Input
                             placeholder="e.g. CEO, CTO, Product Manager"
                             value={member.designation}
                             onChange={(e) => updateTeamMember(idx, "designation", e.target.value)}
                           />
                         </FormField>
-                        <FormField label={`Team Member ${idx + 1}: Role Status`} required className="mb-2">
+                        <FormField label={`Team Member ${idx + 1}: Role Status`} required className="mb-3">
                           <Select
                             options={MEMBER_ROLE_STATUS_OPTIONS}
                             value={member.roleStatus}
@@ -1132,8 +1222,8 @@ export default function DigitalStartupRegistrationPage() {
                         </FormField>
                       </div>
 
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                        <FormField label={`Team Member ${idx + 1}: Working Availability`} required className="mb-2">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-3">
+                        <FormField label={`Team Member ${idx + 1}: Working Availability`} required className="mb-3">
                           <Select
                             options={MEMBER_AVAILABILITY_OPTIONS}
                             value={member.workingAvailability}
@@ -1146,7 +1236,7 @@ export default function DigitalStartupRegistrationPage() {
                         <FormField
                           label={`Team Member ${idx + 1}: Hours per week dedicated to the business`}
                           required
-                          className="mb-2"
+                          className="mb-3"
                         >
                           <Select
                             options={MEMBER_WEEKLY_HOURS_OPTIONS}
@@ -1160,7 +1250,7 @@ export default function DigitalStartupRegistrationPage() {
                       <FormField
                         label={`Team Member ${idx + 1}: Is the person getting paid?`}
                         required
-                        className="mb-2"
+                        className="mb-3"
                       >
                         <Select
                           options={MEMBER_PAID_OPTIONS}
@@ -1170,8 +1260,8 @@ export default function DigitalStartupRegistrationPage() {
                         />
                       </FormField>
 
-                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                        <FormField label={`Team Member ${idx + 1}: Email`} required className="mb-2">
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-x-3">
+                        <FormField label={`Team Member ${idx + 1}: Email`} required className="mb-3">
                           <Input
                             type="email"
                             autoCorrect="off"
@@ -1182,7 +1272,7 @@ export default function DigitalStartupRegistrationPage() {
                             onChange={(e) => updateTeamMember(idx, "email", e.target.value)}
                           />
                         </FormField>
-                        <FormField label={`Team Member ${idx + 1}: Phone Number`} required className="mb-2">
+                        <FormField label={`Team Member ${idx + 1}: Phone Number`} required className="mb-3">
                           <Input
                             type="tel"
                             placeholder="e.g. 012 345 678"
@@ -1193,7 +1283,7 @@ export default function DigitalStartupRegistrationPage() {
                         <FormField
                           label={`Team Member ${idx + 1}: Personal Telegram Link or ID`}
                           required
-                          className="mb-2"
+                          className="mb-3"
                         >
                           <Input
                             autoCorrect="off"
@@ -1206,11 +1296,11 @@ export default function DigitalStartupRegistrationPage() {
                         </FormField>
                       </div>
 
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-3">
                         <FormField
                           label={`Team Member ${idx + 1}: Form of investment committed so far`}
                           required
-                          className="mb-2"
+                          className="mb-3"
                         >
                           <Select
                             options={MEMBER_INVESTMENT_FORM_OPTIONS}
@@ -1224,7 +1314,7 @@ export default function DigitalStartupRegistrationPage() {
                           label={`Team Member ${idx + 1}: Percentage of business owned`}
                           required
                           description="If ownership is not yet determined, enter N/A. If not a founder/shareholder, enter 0%."
-                          className="mb-2"
+                          className="mb-3"
                         >
                           <Input
                             placeholder="e.g. 50%, 0%, or N/A"
@@ -1261,7 +1351,7 @@ export default function DigitalStartupRegistrationPage() {
                 </div>
 
                 <FormField
-                  label="E4. What skills or roles is your team missing?"
+                  label="3.3 What skills or roles is your team missing?"
                   htmlFor="dig-missingSkills"
                   required
                   description="Helps us match mentors and workshops to your real gaps."
@@ -1282,12 +1372,13 @@ export default function DigitalStartupRegistrationPage() {
 
               {/* Section 4: Your Solution (PDF pp. 23–25) */}
               <SectionGroup
+                id="section-4"
                 step="4"
                 title="Your Solution"
                 subtitle="Tell us about your solution, the problem it solves, and your proof that it works. Include research or statistics where possible."
               >
                 <FormField
-                  label="C1. Describe your business in one paragraph"
+                  label="4.1 Describe your business in one paragraph"
                   htmlFor="dig-bizDesc"
                   required
                   maxWords={100}
@@ -1305,7 +1396,7 @@ export default function DigitalStartupRegistrationPage() {
                 </FormField>
 
                 <FormField
-                  label="C2. What problems or pain points does your business address?"
+                  label="4.2 What problems or pain points does your business address?"
                   htmlFor="dig-problem"
                   required
                   maxWords={100}
@@ -1323,7 +1414,7 @@ export default function DigitalStartupRegistrationPage() {
                 </FormField>
 
                 <FormField
-                  label="C3. What product or service do you offer?"
+                  label="4.3 What product or service do you offer?"
                   htmlFor="dig-product"
                   required
                   maxWords={100}
@@ -1341,7 +1432,7 @@ export default function DigitalStartupRegistrationPage() {
                 </FormField>
 
                 <FormField
-                  label="C7. Who are your target customers?"
+                  label="4.4 Who are your target customers?"
                   htmlFor="dig-targetCustomers"
                   required
                   maxWords={100}
@@ -1359,7 +1450,7 @@ export default function DigitalStartupRegistrationPage() {
                 </FormField>
 
                 <FormField
-                  label="C4. How does digital technology play a role in your product or service?"
+                  label="4.5 How does digital technology play a role in your product or service?"
                   htmlFor="dig-digitalRole"
                   required
                   maxWords={100}
@@ -1378,7 +1469,7 @@ export default function DigitalStartupRegistrationPage() {
 
                 <FormField
                   asFieldset
-                  label="What technology does your solution currently use or plan to use?"
+                  label="4.6 What technology does your solution currently use or plan to use?"
                   required
                   description="Select all that apply."
                   error={getError("technologiesUsed") || getError("technologiesOther")}
@@ -1405,7 +1496,7 @@ export default function DigitalStartupRegistrationPage() {
                 </FormField>
 
                 <FormField
-                  label="C8. How big is your market, and how do you know?"
+                  label="4.7 How big is your market, and how do you know?"
                   htmlFor="dig-marketSize"
                   optional
                   description="Include supporting research, statistics, or market estimates where possible."
@@ -1424,7 +1515,7 @@ export default function DigitalStartupRegistrationPage() {
                 </FormField>
 
                 <FormField
-                  label="C9. Who are your main competitors or alternatives, and how are you different?"
+                  label="4.8 Who are your main competitors or alternatives, and how are you different?"
                   htmlFor="dig-competitors"
                   required
                   maxWords={100}
@@ -1441,9 +1532,9 @@ export default function DigitalStartupRegistrationPage() {
                   />
                 </FormField>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4">
                   <FormField
-                    label="C10. How do you make money? What is your revenue model?"
+                    label="4.9 How do you make money? What is your revenue model?"
                     htmlFor="dig-revenueModel"
                     required
                     maxWords={100}
@@ -1461,7 +1552,7 @@ export default function DigitalStartupRegistrationPage() {
                   </FormField>
 
                   <FormField
-                    label="C11. What do you charge, and who pays?"
+                    label="4.10 What do you charge, and who pays?"
                     htmlFor="dig-pricing"
                     optional
                   >
@@ -1477,12 +1568,13 @@ export default function DigitalStartupRegistrationPage() {
 
               {/* Section 5: Business Traction and Validation (PDF p. 25) */}
               <SectionGroup
+                id="section-5"
                 step="5"
                 title="Business Traction and Validation"
                 subtitle="Customer evidence, sales milestones, and measurable metrics to date"
               >
                 <FormField
-                  label="What evidence do you have that customers need or are willing to pay for your solution?"
+                  label="5.1 What evidence do you have that customers need or are willing to pay for your solution?"
                   htmlFor="dig-customerEvidence"
                   required
                   maxWords={100}
@@ -1501,7 +1593,7 @@ export default function DigitalStartupRegistrationPage() {
 
                 <FormField
                   asFieldset
-                  label="D1. Have you made your first sale?"
+                  label="5.2 Have you made your first sale?"
                   required
                   error={getError("firstSaleStatus")}
                 >
@@ -1515,7 +1607,7 @@ export default function DigitalStartupRegistrationPage() {
                 </FormField>
 
                 <FormField
-                  label="If you have made the first sale or more, please describe your traction so far"
+                  label="5.3 If you have made the first sale or more, please describe your traction so far"
                   htmlFor="dig-tractionDesc"
                   required={firstSaleStatus.startsWith("Yes")}
                   optional={!firstSaleStatus.startsWith("Yes")}
@@ -1536,15 +1628,15 @@ export default function DigitalStartupRegistrationPage() {
 
                 <div className="bg-brand-skyLight/30 p-4 rounded-xl border border-brand-line mb-5">
                   <span className="text-xs font-bold text-brand-blue uppercase tracking-wider block mb-3">
-                    D2. Key Numbers to Date (Required)
+                    5.4 Key Numbers to Date (Required)
                   </span>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-x-3">
                     <FormField
                       label="Number of paying customers"
                       htmlFor="dig-payingCount"
                       required
                       error={getError("payingCustomersCount")}
-                      className="mb-1"
+                      className="mb-2 lg:mb-1"
                     >
                       <Input
                         id="dig-payingCount"
@@ -1561,7 +1653,7 @@ export default function DigitalStartupRegistrationPage() {
                       htmlFor="dig-activeCount"
                       required
                       error={getError("activeUsersCount")}
-                      className="mb-1"
+                      className="mb-2 lg:mb-1"
                     >
                       <Input
                         id="dig-activeCount"
@@ -1578,7 +1670,7 @@ export default function DigitalStartupRegistrationPage() {
                       htmlFor="dig-testedCount"
                       required
                       error={getError("testedUsersCount")}
-                      className="mb-1"
+                      className="mb-2 lg:mb-1"
                     >
                       <Input
                         id="dig-testedCount"
@@ -1595,7 +1687,7 @@ export default function DigitalStartupRegistrationPage() {
                       htmlFor="dig-partnerCount"
                       required
                       error={getError("partnershipsCount")}
-                      className="mb-1"
+                      className="mb-2 lg:mb-1"
                     >
                       <Input
                         id="dig-partnerCount"
@@ -1610,7 +1702,7 @@ export default function DigitalStartupRegistrationPage() {
                 </div>
 
                 <FormField
-                  label="D3. Revenue over the last 12 months"
+                  label="5.5 Revenue over the last 12 months"
                   htmlFor="dig-revenue12m"
                   optional
                 >
@@ -1626,13 +1718,14 @@ export default function DigitalStartupRegistrationPage() {
 
               {/* Section 6: Investment, Funding and Growth (PDF p. 26) */}
               <SectionGroup
+                id="section-6"
                 step="6"
                 title="Investment, Funding and Growth"
                 subtitle="Personal investment, external funding history, scaling roadmap, and current challenges"
               >
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4">
                   <FormField
-                    label="F1. Have you made a personal financial investment in the business?"
+                    label="6.1 Have you made a personal financial investment in the business?"
                     htmlFor="dig-personalInv"
                     required
                     error={getError("personalInvestment")}
@@ -1647,42 +1740,38 @@ export default function DigitalStartupRegistrationPage() {
                     />
                   </FormField>
 
-                  {personalInvestment === "Yes" && (
-                    <FormField
-                      label="F2. Approximately how much have you invested so far?"
-                      htmlFor="dig-invAmount"
-                      optional
-                    >
-                      <Input
-                        id="dig-invAmount"
-                        placeholder="e.g. USD 5,000"
-                        value={personalInvestmentAmount}
-                        onChange={(e) => setPersonalInvestmentAmount(e.target.value)}
-                      />
-                    </FormField>
-                  )}
-                </div>
-
-                {personalInvestment === "Yes" && (
                   <FormField
-                    label="Based on the total investment amount you indicated above, please provide a breakdown of how the funds have been spent so far."
-                    htmlFor="dig-invBreakdown"
+                    label="6.2 Approximately how much have you invested so far?"
+                    htmlFor="dig-invAmount"
                     optional
-                    description="For example, specify the amount allocated to each expense category, such as product development (USD 500), equipment (USD 300), technology (USD 200), marketing (USD 150), operations, staff, or other business-related expenses."
                   >
-                    <Textarea
-                      id="dig-invBreakdown"
-                      rows={3}
-                      placeholder="e.g. Product development: USD 2,000; Equipment: USD 1,000; Marketing: USD 800..."
-                      value={investmentBreakdown}
-                      onChange={(e) => setInvestmentBreakdown(e.target.value)}
+                    <Input
+                      id="dig-invAmount"
+                      placeholder="e.g. USD 5,000"
+                      value={personalInvestmentAmount}
+                      onChange={(e) => setPersonalInvestmentAmount(e.target.value)}
                     />
                   </FormField>
-                )}
+                </div>
+
+                <FormField
+                  label="6.3 Based on the total investment amount you indicated above, please provide a breakdown of how the funds have been spent so far."
+                  htmlFor="dig-invBreakdown"
+                  optional
+                  description="For example, specify the amount allocated to each expense category, such as product development (USD 500), equipment (USD 300), technology (USD 200), marketing (USD 150), operations, staff, or other business-related expenses."
+                >
+                  <Textarea
+                    id="dig-invBreakdown"
+                    rows={3}
+                    placeholder="e.g. Product development: USD 2,000; Equipment: USD 1,000; Marketing: USD 800..."
+                    value={investmentBreakdown}
+                    onChange={(e) => setInvestmentBreakdown(e.target.value)}
+                  />
+                </FormField>
 
                 <FormField
                   asFieldset
-                  label="F3. Have you received any other funding?"
+                  label="6.4 Have you received any other funding?"
                   required
                   description="Select all that apply."
                   error={getError("otherFunding") || getError("otherFundingDetail")}
@@ -1709,9 +1798,10 @@ export default function DigitalStartupRegistrationPage() {
                 </FormField>
 
                 <FormField
-                  label="F4. Are you currently looking for funding? If yes, how much and what for?"
+                  label="6.5 Are you currently looking for funding? If yes, how much and what for?"
                   htmlFor="dig-seekingFunding"
                   optional
+                  description="Why: helps us plan investor connections and pitch preparation."
                   maxWords={75}
                   currentWords={countWords(seekingFunding)}
                   error={getError("seekingFunding")}
@@ -1727,7 +1817,7 @@ export default function DigitalStartupRegistrationPage() {
                 </FormField>
 
                 <FormField
-                  label="F5. How do you plan to scale your business in the next 1–3 years?"
+                  label="6.6 How do you plan to scale your business in the next 1–3 years?"
                   htmlFor="dig-scalePlan"
                   required
                   maxWords={100}
@@ -1745,9 +1835,10 @@ export default function DigitalStartupRegistrationPage() {
                 </FormField>
 
                 <FormField
-                  label="F6. What are your three biggest challenges right now?"
+                  label="6.7 What are your three biggest challenges right now?"
                   htmlFor="dig-challenges"
                   required
+                  description="Why: lets us design the curriculum and match mentors around real needs."
                   maxWords={100}
                   currentWords={countWords(biggestChallenges)}
                   error={getError("biggestChallenges")}
@@ -1765,12 +1856,13 @@ export default function DigitalStartupRegistrationPage() {
 
               {/* Section 7: Why ACTSmart (PDF pp. 26–27) */}
               <SectionGroup
+                id="section-7"
                 step="7"
                 title="Why ACTSmart"
                 subtitle="Your goals, expectations, and fit with the incubation program"
               >
                 <FormField
-                  label="H1. What are the top three reasons you want to join this incubation program?"
+                  label="7.1 What are the top three reasons you want to join this incubation program?"
                   htmlFor="dig-whyJoin"
                   required
                   maxWords={100}
@@ -1788,7 +1880,7 @@ export default function DigitalStartupRegistrationPage() {
                 </FormField>
 
                 <FormField
-                  label="H2. In your opinion, what is the one main reason ACTSmart should select your business for this incubation program?"
+                  label="7.2 In your opinion, what is the one main reason ACTSmart should select your business for this incubation program?"
                   htmlFor="dig-whySelect"
                   required
                   maxWords={50}
@@ -1806,7 +1898,7 @@ export default function DigitalStartupRegistrationPage() {
                 </FormField>
 
                 <FormField
-                  label="H3. What does success look like for you at the end of the program?"
+                  label="7.3 What does success look like for you at the end of the program?"
                   htmlFor="dig-successDef"
                   required
                   maxWords={50}
@@ -1826,6 +1918,7 @@ export default function DigitalStartupRegistrationPage() {
 
               {/* Section 8: Important Documents, References, Attachments (PDF pp. 27–28) */}
               <SectionGroup
+                id="section-8"
                 step="8"
                 title="Important Documents, References & Attachments"
                 subtitle="Online presence links, required pitch deck & canvas uploads, demo link, program history, and three professional references"
@@ -1833,10 +1926,10 @@ export default function DigitalStartupRegistrationPage() {
                 {/* Online Presence Links */}
                 <div className="bg-gray-50/70 border border-brand-line rounded-xl p-4 mb-5">
                   <span className="text-xs font-bold text-brand-blue uppercase tracking-wider block mb-3">
-                    Online Presence Links (Optional)
+                    8.1 Online Presence Links (Optional)
                   </span>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <FormField label="Website (if any)" htmlFor="dig-website" optional error={getError("websiteUrl")} className="mb-2">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-3">
+                    <FormField label="Website (if any)" htmlFor="dig-website" optional error={getError("websiteUrl")} className="mb-3">
                       <Input
                         id="dig-website"
                         type="url"
@@ -1849,7 +1942,7 @@ export default function DigitalStartupRegistrationPage() {
                         onChange={(e) => setWebsiteUrl(e.target.value)}
                       />
                     </FormField>
-                    <FormField label="App (if any)" htmlFor="dig-app" optional error={getError("appUrl")} className="mb-2">
+                    <FormField label="App (if any)" htmlFor="dig-app" optional error={getError("appUrl")} className="mb-3">
                       <Input
                         id="dig-app"
                         type="url"
@@ -1862,7 +1955,7 @@ export default function DigitalStartupRegistrationPage() {
                         onChange={(e) => setAppUrl(e.target.value)}
                       />
                     </FormField>
-                    <FormField label="Facebook Page (if any)" htmlFor="dig-fb" optional error={getError("facebookUrl")} className="mb-2">
+                    <FormField label="Facebook Page (if any)" htmlFor="dig-fb" optional error={getError("facebookUrl")} className="mb-3">
                       <Input
                         id="dig-fb"
                         type="url"
@@ -1875,7 +1968,7 @@ export default function DigitalStartupRegistrationPage() {
                         onChange={(e) => setFacebookUrl(e.target.value)}
                       />
                     </FormField>
-                    <FormField label="Instagram Page (if any)" htmlFor="dig-ig" optional error={getError("instagramUrl")} className="mb-2">
+                    <FormField label="Instagram Page (if any)" htmlFor="dig-ig" optional error={getError("instagramUrl")} className="mb-3">
                       <Input
                         id="dig-ig"
                         type="url"
@@ -1919,7 +2012,7 @@ export default function DigitalStartupRegistrationPage() {
 
                 {/* Required Pitch Deck Upload + Khmer Video Guides */}
                 <FormField
-                  label="Please upload your latest business pitch deck (Required — File Upload)"
+                  label="8.2 Please upload your latest business pitch deck (Required — File Upload)"
                   required
                   description={
                     <div className="space-y-1">
@@ -1964,7 +2057,7 @@ export default function DigitalStartupRegistrationPage() {
 
                 {/* Required Business Model Canvas / Lean Canvas Upload + Canva/YouTube links */}
                 <FormField
-                  label="Please upload your Business Model Canvas or Lean Canvas (Required — File Upload)"
+                  label="8.3 Please upload your Business Model Canvas or Lean Canvas (Required — File Upload)"
                   required
                   description={
                     <div className="space-y-1">
@@ -2009,7 +2102,7 @@ export default function DigitalStartupRegistrationPage() {
 
                 {/* Required Product Demo URL */}
                 <FormField
-                  label="Product Demo, Video or Screenshots (Required — URL)"
+                  label="8.4 Product Demo, Video or Screenshots (Required — URL)"
                   htmlFor="dig-demoUrl"
                   required
                   description="Please provide a link to your product demo, demonstration video, or screenshots showing how your product or service works."
@@ -2029,9 +2122,9 @@ export default function DigitalStartupRegistrationPage() {
                 </FormField>
 
                 {/* Past & Current Business Programs */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4">
                   <FormField
-                    label="Have you participated in any business-related program in the past?"
+                    label="8.5 Have you participated in any business-related program in the past?"
                     htmlFor="dig-pastProg"
                     required
                     error={getError("hasPastPrograms") || getError("pastProgramsDetail")}
@@ -2057,7 +2150,7 @@ export default function DigitalStartupRegistrationPage() {
                   </FormField>
 
                   <FormField
-                    label="Are you currently participating in any business-related program?"
+                    label="8.6 Are you currently participating in any business-related program?"
                     htmlFor="dig-currProg"
                     required
                     error={getError("hasCurrentPrograms") || getError("currentProgramsDetail")}
@@ -2086,7 +2179,7 @@ export default function DigitalStartupRegistrationPage() {
                 <div className="mt-6 pt-5 border-t border-brand-line">
                   <div className="mb-4">
                     <h3 className="text-sm font-bold text-brand-blue">
-                      Please provide contact details for three professional references{" "}
+                      8.7 Please provide contact details for three professional references{" "}
                       <span className="text-brand-error" aria-hidden="true">*</span>
                     </h3>
                     <p className="text-xs text-brand-muted mt-0.5 leading-relaxed">
@@ -2104,28 +2197,28 @@ export default function DigitalStartupRegistrationPage() {
                     {references.map((refItem, idx) => (
                       <div
                         key={idx}
-                        className="p-4 rounded-xl bg-gray-50/80 border border-brand-line space-y-3"
+                        className="p-4 rounded-xl bg-gray-50/80 border border-brand-line space-y-2"
                       >
-                        <span className="text-xs font-bold text-brand-blue uppercase tracking-wider block">
+                        <span className="text-xs font-bold text-brand-blue uppercase tracking-wider block mb-2">
                           Professional Reference {idx + 1}
                         </span>
 
-                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                          <FormField label="Full Name" required className="mb-1">
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-x-3">
+                          <FormField label="Full Name" required className="mb-3">
                             <Input
                               placeholder="Reference full name"
                               value={refItem.fullName}
                               onChange={(e) => updateReference(idx, "fullName", e.target.value)}
                             />
                           </FormField>
-                          <FormField label="Designation / Position" required className="mb-1">
+                          <FormField label="Designation / Position" required className="mb-3">
                             <Input
                               placeholder="e.g. Program Mentor / Partner"
                               value={refItem.designation}
                               onChange={(e) => updateReference(idx, "designation", e.target.value)}
                             />
                           </FormField>
-                          <FormField label="Organization" required className="mb-1">
+                          <FormField label="Organization" required className="mb-3">
                             <Input
                               placeholder="Company or institution"
                               value={refItem.organization}
@@ -2134,7 +2227,7 @@ export default function DigitalStartupRegistrationPage() {
                           </FormField>
                         </div>
 
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-3">
                           <FormField label="Email Address" required className="mb-0">
                             <Input
                               type="email"
@@ -2163,16 +2256,17 @@ export default function DigitalStartupRegistrationPage() {
 
               {/* Section 9: Availability Commitment, Consent and Agreement (PDF pp. 28–29) */}
               <SectionGroup
+                id="section-9"
                 step="9"
                 title="Availability Commitment, Consent and Agreement"
                 subtitle="Confirm your team's schedule availability and required declarations"
               >
                 <div className="bg-brand-skyLight/40 p-4 rounded-xl border border-brand-line space-y-1.5 mb-6">
                   <span className="text-xs font-bold text-brand-blue uppercase tracking-wider block mb-1">
-                    I1. Please confirm that the team is available for the following dates (All required)
+                    9.1 Please confirm that the team is available for the following dates (All required)
                   </span>
                   <Checkbox
-                    label="Orientation session: In-person at AUPP Technology Center"
+                    label="Orientation session: TBC"
                     checked={availOrientation}
                     onChange={(e) => setAvailOrientation(e.target.checked)}
                     hasError={Boolean(getError("availOrientation"))}
@@ -2192,27 +2286,30 @@ export default function DigitalStartupRegistrationPage() {
                 </div>
 
                 <div className="mb-6 bg-brand-surface p-4 rounded-xl border border-brand-line text-sm">
+                  <span className="text-xs font-bold text-brand-blue uppercase tracking-wider block mb-1.5">
+                    9.2 Declarations and Consent
+                  </span>
                   <p className="text-xs text-brand-muted mb-3">
                     By submitting this application, I agree to allow the ACTSmart Program team to contact me about the next steps in the selection process. I also confirm all statements below:
                   </p>
                   <ul className="space-y-2 text-xs sm:text-sm text-brand-body mb-4">
                     <li>
-                      <strong>J1.</strong> At least one team member is committed to working full-time on the business.
+                      <strong>1.</strong> At least one team member is committed to working full-time on the business.
                     </li>
                     <li>
-                      <strong>J2.</strong> We can provide proof of sales, product testing and personal investment upon request.
+                      <strong>2.</strong> We can provide proof of sales, product testing and personal investment upon request.
                     </li>
                     <li>
-                      <strong>J3.</strong> All information in this application is true and accurate.
+                      <strong>3.</strong> All information in this application is true and accurate.
                     </li>
                     <li>
-                      <strong>J4.</strong> We understand that incomplete or false information may lead to disqualification.
+                      <strong>4.</strong> We understand that incomplete or false information may lead to disqualification.
                     </li>
                     <li>
-                      <strong>J5.</strong> We consent to the program team and its partners (MPTC, CBRD Fund, Smart Startup Space, AUPP Technology Center) collecting and using our information for selection, support and reporting.
+                      <strong>5.</strong> We consent to the program team and its partners (MPTC, CBRD Fund, Smart Startup Space, AUPP Technology Center) collecting and using our information for selection, support and reporting.
                     </li>
                     <li>
-                      <strong>J6.</strong> We give permission to share non-confidential business information with mentors and program partners.
+                      <strong>6.</strong> We give permission to share non-confidential business information with mentors and program partners.
                     </li>
                   </ul>
 
@@ -2231,7 +2328,7 @@ export default function DigitalStartupRegistrationPage() {
                   </div>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-end">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4">
                   <FormField
                     label="Authorized Signature (Type Full Legal Name)"
                     htmlFor="dig-signature"
@@ -2249,10 +2346,10 @@ export default function DigitalStartupRegistrationPage() {
                     />
                   </FormField>
 
-                  <div className="mb-5">
-                    <span className="text-sm font-bold text-brand-blue block mb-1.5">
-                      Submission Date (Auto-filled)
-                    </span>
+                  <FormField
+                    label="Submission Date (Auto-filled)"
+                    description="Automatically recorded upon submission."
+                  >
                     <div className="px-3.5 py-2.5 bg-gray-50 border border-brand-line rounded-lg text-sm text-brand-muted select-none">
                       {new Date().toLocaleDateString("en-US", {
                         year: "numeric",
@@ -2260,7 +2357,7 @@ export default function DigitalStartupRegistrationPage() {
                         day: "numeric",
                       })}
                     </div>
-                  </div>
+                  </FormField>
                 </div>
 
                 {/* Solid Minimalist Submit Action (No Gradients) */}

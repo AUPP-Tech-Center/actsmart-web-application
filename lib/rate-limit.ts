@@ -24,11 +24,22 @@ function checkInMemoryRateLimit(
         ipMap.delete(key);
       }
     }
-    // Hard cap: evict oldest inserted entries if still at capacity
+    // Evict lowest-count entry (tie-break earliest resetTime) so actively throttled IPs are not evicted early
     while (ipMap.size >= MAX_MAP_ENTRIES) {
-      const oldestKey = ipMap.keys().next().value;
-      if (oldestKey === undefined) break;
-      ipMap.delete(oldestKey);
+      let victimKey: string | undefined;
+      let victimRecord: RateLimitRecord | undefined;
+      for (const [key, val] of ipMap.entries()) {
+        if (
+          !victimRecord ||
+          val.count < victimRecord.count ||
+          (val.count === victimRecord.count && val.resetTime < victimRecord.resetTime)
+        ) {
+          victimKey = key;
+          victimRecord = val;
+        }
+      }
+      if (victimKey === undefined) break;
+      ipMap.delete(victimKey);
     }
   }
 
@@ -72,7 +83,7 @@ async function tryCloudflareRateLimit(key: string): Promise<boolean | null> {
       return Boolean(outcome?.success);
     }
   } catch {
-    // Fall back to bounded in-memory limiter if binding is unavailable
+    console.warn("Cloudflare rate limiter binding error; falling back to in-memory limiter.");
   }
   return null;
 }

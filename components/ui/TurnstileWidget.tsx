@@ -10,6 +10,7 @@ declare global {
         options: {
           sitekey: string;
           theme?: "light" | "dark" | "auto";
+          action?: string;
           callback?: (token: string) => void;
           "expired-callback"?: () => void;
           "error-callback"?: () => void;
@@ -62,6 +63,7 @@ export function TurnstileWidget({
       widgetIdRef.current = window.turnstile.render(containerRef.current, {
         sitekey: siteKey,
         theme: "light",
+        action: "application_submit",
         callback: (token: string) => {
           setWidgetError(null);
           onVerifyRef.current(token);
@@ -97,6 +99,7 @@ export function TurnstileWidget({
         script.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
         script.async = true;
         script.defer = true;
+        script.referrerPolicy = "strict-origin-when-cross-origin";
         document.head.appendChild(script);
       }
       script.addEventListener("load", mountWidget);

@@ -4,9 +4,10 @@ import Image from "next/image";
 
 interface HeaderProps {
   currentTrack?: "student" | "digital-startup" | "home";
+  bottomBar?: React.ReactNode;
 }
 
-export function Header({ currentTrack = "home" }: HeaderProps) {
+export function Header({ currentTrack = "home", bottomBar }: HeaderProps) {
   return (
     <header className="w-full bg-brand-surface border-b border-brand-line sticky top-0 z-40 backdrop-blur-md bg-white/95">
       {/* Main Nav Bar */}
@@ -49,10 +50,11 @@ export function Header({ currentTrack = "home" }: HeaderProps) {
                 : "text-brand-muted hover:text-brand-blue hover:bg-white/60"
               }`}
           >
-            MVP / MSME Track
+            Digital Startups/MSMEs Track
           </Link>
         </nav>
       </div>
+      {bottomBar}
     </header>
   );
 }

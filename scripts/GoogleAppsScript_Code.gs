@@ -40,7 +40,25 @@ var ALLOWED_MIMES_ = {
 };
 
 var MAX_CELL_CHARS_ = 40000;
-var FORMULA_PREFIX_RE_ = /^[\s]*[=+\-@\t\r]/;
+var MAX_PAYLOAD_CHARS_ = 8 * 1024 * 1024;
+var MAX_FILE_BYTES_ = 2 * 1024 * 1024;
+var MAX_BASE64_CHARS_ = 2850000;
+var MAX_COLUMNS_ = 150;
+var CONTROL_CHAR_GLOBAL_RE_ = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g;
+var FORMULA_PREFIX_RE_ = /^[\s\uFEFF\u200B-\u200D]*[=+\-@|]|^[\t\r\n]/;
+
+var BLOCKED_KEYS_ = {
+  sheet_name: true,
+  secret: true,
+  base64Attachments: true,
+  "__proto__": true,
+  constructor: true,
+  prototype: true,
+};
+
+function hasOwn_(obj, key) {
+  return Object.prototype.hasOwnProperty.call(obj, key);
+}
 
 function safeEqual_(a, b) {
   if (typeof a !== "string" || typeof b !== "string") return false;
@@ -57,6 +75,7 @@ function safeEqual_(a, b) {
 function sanitizeCell_(val) {
   if (val === undefined || val === null) return "";
   var str = typeof val === "object" ? JSON.stringify(val) : String(val);
+  str = str.replace(CONTROL_CHAR_GLOBAL_RE_, "");
   if (str.length > MAX_CELL_CHARS_) {
     str = str.slice(0, MAX_CELL_CHARS_) + "... [truncated]";
   }
@@ -67,14 +86,78 @@ function sanitizeCell_(val) {
 }
 
 function sanitizeFolderName_(name) {
-  return String(name || "ACTSmart_Submission")
-    .replace(/[\r\n\t\\/:*?"<>|]+/g, "_")
+  var cleaned = String(name || "ACTSmart_Submission")
+    .replace(/[\u0000-\u001F\u007F\\/:*?"<>|]+/g, "_")
+    .replace(/^\.+/, "")
     .trim()
     .slice(0, 80);
+  return cleaned || "ACTSmart_Submission";
+}
+
+function sanitizeAttachmentName_(name, fallbackBase) {
+  var cleaned = String(name || fallbackBase || "upload")
+    .replace(/[\u0000-\u001F\u007F\\/:*?"<>|]+/g, "_")
+    .replace(/^\.+/, "")
+    .trim();
+  if (!cleaned) return fallbackBase || "upload";
+  var dotIdx = cleaned.lastIndexOf(".");
+  if (dotIdx > 0 && cleaned.length - dotIdx <= 6) {
+    var ext = cleaned.slice(dotIdx);
+    var stem = cleaned.slice(0, dotIdx).slice(0, Math.max(1, 120 - ext.length));
+    return stem + ext;
+  }
+  return cleaned.slice(0, 120);
+}
+
+function verifyMagicBytes_(mimeType, bytes) {
+  if (!bytes || !bytes.length) return false;
+  if (mimeType === "application/pdf") {
+    return (
+      bytes.length >= 5 &&
+      (bytes[0] & 0xff) === 0x25 &&
+      (bytes[1] & 0xff) === 0x50 &&
+      (bytes[2] & 0xff) === 0x44 &&
+      (bytes[3] & 0xff) === 0x46 &&
+      (bytes[4] & 0xff) === 0x2d
+    );
+  }
+  if (mimeType === "image/png") {
+    return (
+      bytes.length >= 8 &&
+      (bytes[0] & 0xff) === 0x89 &&
+      (bytes[1] & 0xff) === 0x50 &&
+      (bytes[2] & 0xff) === 0x4e &&
+      (bytes[3] & 0xff) === 0x47 &&
+      (bytes[4] & 0xff) === 0x0d &&
+      (bytes[5] & 0xff) === 0x0a &&
+      (bytes[6] & 0xff) === 0x1a &&
+      (bytes[7] & 0xff) === 0x0a
+    );
+  }
+  if (mimeType === "image/jpeg") {
+    if (
+      bytes.length < 4 ||
+      (bytes[0] & 0xff) !== 0xff ||
+      (bytes[1] & 0xff) !== 0xd8 ||
+      (bytes[2] & 0xff) !== 0xff
+    ) {
+      return false;
+    }
+    var marker = bytes[3] & 0xff;
+    return (
+      (marker >= 0xe0 && marker <= 0xef) ||
+      marker === 0xdb ||
+      marker === 0xc0 ||
+      marker === 0xc4 ||
+      marker === 0xee ||
+      marker === 0xfe
+    );
+  }
+  return false;
 }
 
 function resolveTargetSheetName_(data) {
-  if (data.sheet_name && ALLOWED_SHEETS_[data.sheet_name]) {
+  if (typeof data.sheet_name === "string" && hasOwn_(ALLOWED_SHEETS_, data.sheet_name)) {
     return data.sheet_name;
   }
   if (data.form_type === "digital-startup") return "Digital_Startup";
@@ -86,14 +169,27 @@ function resolveTargetSheetName_(data) {
 
 function doPost(e) {
   var lock = LockService.getScriptLock();
-  lock.tryLock(15000);
+  var hasLock = lock.tryLock(15000);
+  if (!hasLock) {
+    return ContentService.createTextOutput(JSON.stringify({
+      result: "error",
+      error: "Server busy, please retry"
+    })).setMimeType(ContentService.MimeType.JSON);
+  }
 
   try {
-    var rawData = e.postData ? e.postData.contents : null;
+    var rawData = e && e.postData ? e.postData.contents : null;
     if (!rawData) {
       return ContentService.createTextOutput(JSON.stringify({
         result: "error",
         error: "Missing payload"
+      })).setMimeType(ContentService.MimeType.JSON);
+    }
+
+    if (rawData.length > MAX_PAYLOAD_CHARS_) {
+      return ContentService.createTextOutput(JSON.stringify({
+        result: "error",
+        error: "Payload too large"
       })).setMimeType(ContentService.MimeType.JSON);
     }
 
@@ -106,8 +202,14 @@ function doPost(e) {
     }
 
     // 1. Authenticate caller via shared secret configured in Script Properties
-    var expectedSecret = PropertiesService.getScriptProperties().getProperty("APPS_SCRIPT_SHARED_SECRET");
-    if (!expectedSecret || !safeEqual_(String(data.secret || ""), String(expectedSecret))) {
+    var expectedSecret = String(
+      PropertiesService.getScriptProperties().getProperty("APPS_SCRIPT_SHARED_SECRET") || ""
+    ).trim();
+    if (
+      expectedSecret.length < 16 ||
+      typeof data.secret !== "string" ||
+      !safeEqual_(data.secret, expectedSecret)
+    ) {
       return ContentService.createTextOutput(JSON.stringify({
         result: "error",
         error: "Unauthorized"
@@ -131,11 +233,27 @@ function doPost(e) {
         var maxFiles = Math.min(data.base64Attachments.length, 7);
         for (var f = 0; f < maxFiles; f++) {
           var att = data.base64Attachments[f];
-          if (!att || !att.base64 || !ALLOWED_ATTACHMENT_FIELDS_[att.field]) continue;
-          var safeMime = ALLOWED_MIMES_[att.mimeType] ? att.mimeType : "application/octet-stream";
-          var safeFileName = sanitizeFolderName_(att.fileName || (att.field + "_" + f));
+          if (
+            !att ||
+            typeof att.field !== "string" ||
+            !hasOwn_(ALLOWED_ATTACHMENT_FIELDS_, att.field) ||
+            typeof att.mimeType !== "string" ||
+            !hasOwn_(ALLOWED_MIMES_, att.mimeType) ||
+            typeof att.base64 !== "string" ||
+            att.base64.length === 0 ||
+            att.base64.length > MAX_BASE64_CHARS_
+          ) {
+            continue;
+          }
           var bytes = Utilities.base64Decode(att.base64);
-          var blob = Utilities.newBlob(bytes, safeMime, safeFileName);
+          if (!bytes || bytes.length === 0 || bytes.length > MAX_FILE_BYTES_) {
+            continue;
+          }
+          if (!verifyMagicBytes_(att.mimeType, bytes)) {
+            continue;
+          }
+          var safeFileName = sanitizeAttachmentName_(att.fileName, att.field + "_" + f);
+          var blob = Utilities.newBlob(bytes, att.mimeType, safeFileName);
           var created = subFolder.createFile(blob);
           var fileUrl = created.getUrl();
           driveLinksMap[att.field] = fileUrl;
@@ -165,30 +283,42 @@ function doPost(e) {
     var headers = [];
 
     if (lastRow > 0) {
-      headers = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0];
+      headers = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0].map(function(h) {
+        return String(h);
+      });
     } else {
       headers = Object.keys(data).filter(function(k) {
-        return k !== "sheet_name" && k !== "secret";
+        return !hasOwn_(BLOCKED_KEYS_, k);
+      }).slice(0, MAX_COLUMNS_);
+      var sanitizedHeaders = headers.map(function(h) {
+        return sanitizeCell_(h);
       });
-      sheet.appendRow(headers);
-      sheet.getRange(1, 1, 1, headers.length)
-        .setFontWeight("bold")
-        .setBackground("#142562")
-        .setFontColor("#ffffff");
-      sheet.setFrozenRows(1);
+      if (sanitizedHeaders.length > 0) {
+        sheet.getRange(1, 1, 1, sanitizedHeaders.length)
+          .setNumberFormat("@")
+          .setValues([sanitizedHeaders])
+          .setFontWeight("bold")
+          .setBackground("#142562")
+          .setFontColor("#ffffff");
+        sheet.setFrozenRows(1);
+      }
     }
 
-    // Dynamically append any newly added schema columns (skipping internal/prototype keys)
+    // Dynamically append any newly added schema columns (skipping blocked/prototype keys and enforcing column cap)
     var keys = Object.keys(data);
     for (var i = 0; i < keys.length; i++) {
       var key = keys[i];
-      if (key === "sheet_name" || key === "secret" || key === "__proto__" || key === "constructor") {
+      if (hasOwn_(BLOCKED_KEYS_, key)) {
         continue;
       }
       if (headers.indexOf(key) === -1) {
+        if (headers.length >= MAX_COLUMNS_) {
+          continue;
+        }
         headers.push(key);
         sheet.getRange(1, headers.length)
-          .setValue(key)
+          .setNumberFormat("@")
+          .setValue(sanitizeCell_(key))
           .setFontWeight("bold")
           .setBackground("#142562")
           .setFontColor("#ffffff");
@@ -196,16 +326,21 @@ function doPost(e) {
     }
 
     var newRow = headers.map(function(h) {
-      return sanitizeCell_(data[h]);
+      return hasOwn_(data, h) ? sanitizeCell_(data[h]) : "";
     });
 
-    sheet.appendRow(newRow);
+    var nextRow = sheet.getLastRow() + 1;
+    if (newRow.length > 0) {
+      var rowRange = sheet.getRange(nextRow, 1, 1, newRow.length);
+      rowRange.setNumberFormat("@");
+      rowRange.setValues([newRow]);
+    }
 
     return ContentService.createTextOutput(JSON.stringify({
       result: "success",
       registration_id: data.registration_id || "RECORDED",
       sheet_name: sheetName,
-      row: sheet.getLastRow(),
+      row: nextRow,
       drive_links: driveLinksMap
     })).setMimeType(ContentService.MimeType.JSON);
 
@@ -216,7 +351,9 @@ function doPost(e) {
       error: "Internal processing error"
     })).setMimeType(ContentService.MimeType.JSON);
   } finally {
-    lock.releaseLock();
+    if (hasLock) {
+      lock.releaseLock();
+    }
   }
 }
 
